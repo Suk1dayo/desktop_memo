@@ -54,6 +54,11 @@ jobs:
             echo "ERROR: DesktopMemo.app not found at $APP_PATH"
             exit 1
           fi
+          if [ ! -f "$APP_PATH/Assets.car" ]; then
+            echo "ERROR: Assets.car missing - Assets.xcassets was not bundled!"
+            exit 1
+          fi
+          ls -la "$APP_PATH" | grep -E "Assets\.car|AppIcon|Info\.plist" || true
           rm -rf build/ipa DesktopMemo-iOS-unsigned.ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
