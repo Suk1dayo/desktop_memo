@@ -1,0 +1,2 @@
+# Place release binaries here (e.g. DesktopMemoSetup.exe, DesktopMemo.exe, DesktopMemo-v3.0.apk)
+# They will be auto-detected and served publicly at /downloads/<fileName> without login.

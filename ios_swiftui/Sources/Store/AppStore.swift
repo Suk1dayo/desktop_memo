@@ -111,22 +111,14 @@ final class AppStore: ObservableObject {
         )
     }
 
-    func signIn(serverUrl: String, email: String, password: String) async throws {
-        let cleanUrl = try APIClient.cleanBaseUrl(serverUrl)
+    func signIn(email: String, password: String) async throws {
+        let cleanUrl = try APIClient.cleanBaseUrl(LocalCache.builtInServerUrl)
         let res = try await APIClient.login(baseUrl: cleanUrl, email: email, password: password)
-        LocalCache.saveServerUrl(cleanUrl)
         KeychainHelper.saveToken(res.token)
         self.serverUrl = cleanUrl
         self.token = res.token
         self.user = res.user
         self.sessionExpiredNotice = nil
-        await pullRemote(silent: false)
-    }
-
-    func saveServerUrlAndSync(_ newUrl: String) async throws {
-        let cleanUrl = try APIClient.cleanBaseUrl(newUrl)
-        LocalCache.saveServerUrl(cleanUrl)
-        self.serverUrl = cleanUrl
         await pullRemote(silent: false)
     }
 

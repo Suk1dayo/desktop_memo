@@ -1,0 +1,14 @@
+{
+  "name": "desktopmemo-cloud",
+  "version": "3.0.0",
+  "description": "DesktopMemo v3.0 cloud backend, official website, ICP filing mode, remote updates and encrypted sync service",
+  "main": "src/index.js",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning src/index.js",
+    "test": "node --no-warnings=ExperimentalWarning test/smoke.test.js"
+  }
+}

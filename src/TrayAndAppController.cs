@@ -32,6 +32,8 @@ namespace DesktopMemo
         private readonly DispatcherTimer _reloadWatcherTimer;
         private readonly DispatcherTimer _remoteSyncTimer;
         private readonly DispatcherTimer _remotePushTimer;
+        private readonly DispatcherTimer _cloudPushTimer;
+        private readonly DispatcherTimer _startupUpdateTimer;
         private readonly ReminderService _reminderService;
         private readonly Dictionary<string, StickyNoteWindow> _stickyWindows = new Dictionary<string, StickyNoteWindow>();
 
@@ -57,6 +59,7 @@ namespace DesktopMemo
         private long _localDataVersion = 0;
         private long _pushedDataVersion = 0;
         private bool _isRemoteSyncInFlight = false;
+        private bool _isCloudSyncInFlight = false;
         private bool _allHiddenByUser = false;
 
         public bool CanUndoAiSort { get { return _lastAiSnapshot != null; } }
@@ -111,6 +114,12 @@ namespace DesktopMemo
             {
                 try
                 {
+                    if (Config.CloudSyncEnabled && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                        && !string.IsNullOrWhiteSpace(Config.CloudAuthToken) && !_isCloudSyncInFlight
+                        && !IsAnyWindowImeComposing())
+                    {
+                        await CloudSyncNowAsync(false);
+                    }
                     if (!Config.RemoteSyncEnabled || string.IsNullOrWhiteSpace(Config.RemoteServerUrl) || _isRemoteSyncInFlight) return;
                     if (_localDataVersion > _pushedDataVersion)
                     {
@@ -124,6 +133,38 @@ namespace DesktopMemo
                 catch (Exception ex)
                 {
                     Storage.LogError("RemoteSyncTimer", ex);
+                }
+            };
+
+            _cloudPushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
+            _cloudPushTimer.Tick += async delegate
+            {
+                _cloudPushTimer.Stop();
+                try
+                {
+                    if (Config.CloudSyncEnabled && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                        && !string.IsNullOrWhiteSpace(Config.CloudAuthToken) && !_isCloudSyncInFlight)
+                    {
+                        await CloudSyncNowAsync(false);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Storage.LogError("CloudPushTimer", ex);
+                }
+            };
+
+            _startupUpdateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            _startupUpdateTimer.Tick += async delegate
+            {
+                _startupUpdateTimer.Stop();
+                try
+                {
+                    await CheckForUpdatesAndPromptAsync(false);
+                }
+                catch (Exception ex)
+                {
+                    Storage.LogError("StartupUpdateTimer", ex);
                 }
             };
 
@@ -158,12 +199,19 @@ namespace DesktopMemo
                     _remotePushTimer.Stop();
                     _remotePushTimer.Start();
                 }
+                if (Config.CloudSyncEnabled && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                    && !string.IsNullOrWhiteSpace(Config.CloudAuthToken))
+                {
+                    _cloudPushTimer.Stop();
+                    _cloudPushTimer.Start();
+                }
             }
         }
 
         public void Start(bool startedFromAutoStart)
         {
             Config.AutoStart = Win32Native.IsAutoStartEnabled();
+            Config.CloudServerUrl = EffectiveCloudServerUrl;
 
             InitializeTrayIcon();
             InitializeHotkeyHost();
@@ -173,6 +221,10 @@ namespace DesktopMemo
             ApplyDisplayModeVisibility();
             _reminderService.Start();
             _remoteSyncTimer.Start();
+            if (Config.AutoCheckUpdates && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl))
+            {
+                _startupUpdateTimer.Start();
+            }
 
             if (!startedFromAutoStart && Config.DisplayMode == "panel")
             {
@@ -186,6 +238,8 @@ namespace DesktopMemo
             _saveConfigTimer.Stop();
             _reloadWatcherTimer.Stop();
             _remotePushTimer.Stop();
+            _cloudPushTimer.Stop();
+            _startupUpdateTimer.Stop();
             _remoteSyncTimer.Stop();
             _reminderService.Stop();
             CleanupVoiceSession(true);
@@ -1340,6 +1394,10 @@ namespace DesktopMemo
             menu.Items.Add(_trayAutoStartItem);
 
             menu.Items.Add("启动本地网页后端", null, delegate { LaunchLocalWebServerAndOpenBrowser(); });
+            menu.Items.Add("检查软件更新", null, async delegate
+            {
+                await CheckForUpdatesAndPromptAsync(true);
+            });
             menu.Items.Add("打开便携数据目录", null, delegate { OpenDataDirectory(); });
             menu.Items.Add("立即备份数据", null, delegate
             {
@@ -1763,6 +1821,208 @@ namespace DesktopMemo
                 VoiceMemoOverlayWindow ov = _voiceOverlay;
                 _voiceOverlay = null;
                 try { ov.Close(); } catch { }
+            }
+        }
+
+        public string EffectiveCloudServerUrl
+        {
+            get { return CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl); }
+        }
+
+        public async Task<string> CloudLoginAndSyncAsync(string serverUrl, string email, string password)
+        {
+            string normUrl = string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                ? CloudSyncService.NormalizeBaseUrl(serverUrl)
+                : EffectiveCloudServerUrl;
+            if (string.IsNullOrEmpty(normUrl)) return "⚠ 未配置内置云端服务器地址。";
+
+            CloudLoginResult login = await CloudSyncService.LoginAsync(normUrl, email, password);
+            if (!login.Success)
+            {
+                return "⚠ 登录失败：" + (login.ErrorMessage ?? "未知错误");
+            }
+
+            Config.CloudServerUrl = normUrl;
+            Config.CloudUserEmail = login.Email;
+            Config.CloudUserNickname = login.Nickname;
+            Config.CloudAuthToken = login.Token;
+            Config.CloudSyncEnabled = true;
+            Storage.SaveConfig(Config);
+
+            CloudConfigResult cfgRes = await CloudSyncService.PullCloudConfigAsync(normUrl, login.Token);
+            if (cfgRes.Success && cfgRes.Config != null)
+            {
+                CloudSyncService.ApplyCloudConfigToLocal(cfgRes.Config, Config);
+                Storage.SaveConfig(Config);
+            }
+
+            string mergeMsg = await CloudSyncNowAsync(true);
+            ApplyThemeFromOutside();
+            return string.Format("✓ 已登录 {0}；{1}", login.Nickname, mergeMsg);
+        }
+
+        public void CloudLogout()
+        {
+            Config.CloudAuthToken = "";
+            Config.CloudSyncEnabled = false;
+            Config.CloudUserEmail = "";
+            Config.CloudUserNickname = "";
+            Storage.SaveConfig(Config);
+        }
+
+        public async Task<string> CloudPullConfigAsync()
+        {
+            string url = EffectiveCloudServerUrl;
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(Config.CloudAuthToken))
+            {
+                return "⚠ 请先登录云端账号。";
+            }
+            CloudConfigResult cfgRes = await CloudSyncService.PullCloudConfigAsync(url, Config.CloudAuthToken);
+            if (!cfgRes.Success)
+            {
+                return "⚠ 拉取配置失败：" + cfgRes.ErrorMessage;
+            }
+            if (cfgRes.Config != null)
+            {
+                CloudSyncService.ApplyCloudConfigToLocal(cfgRes.Config, Config);
+                Storage.SaveConfig(Config);
+                ApplyThemeFromOutside();
+            }
+            return string.Format("✓ 已从云端同步 AI 与偏好设置 (v{0})", cfgRes.ConfigVersion);
+        }
+
+        public async Task<string> CloudPushConfigAsync()
+        {
+            string url = EffectiveCloudServerUrl;
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(Config.CloudAuthToken))
+            {
+                return "⚠ 请先登录云端账号。";
+            }
+            return await CloudSyncService.PushCloudConfigAsync(url, Config.CloudAuthToken, Config);
+        }
+
+        public async Task<string> CloudSyncNowAsync(bool isManual)
+        {
+            if (_isCloudSyncInFlight) return "正在同步云端数据...";
+            string url = EffectiveCloudServerUrl;
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(Config.CloudAuthToken))
+            {
+                return "⚠ 未登录云端账号。";
+            }
+
+            _isCloudSyncInFlight = true;
+            try
+            {
+                CloudMergeResult merged = await CloudSyncService.MergeDataAsync(
+                    url,
+                    Config.CloudAuthToken,
+                    Data,
+                    Config.CloudSyncVersion,
+                    null);
+
+                if (!merged.Success)
+                {
+                    return "⚠ 云端同步失败：" + merged.ErrorMessage;
+                }
+
+                if (merged.Data != null)
+                {
+                    if (merged.Data.Tasks != null) Data.Tasks = merged.Data.Tasks;
+                    if (merged.Data.StickyNotes != null && merged.Data.StickyNotes.Count > 0)
+                    {
+                        Data.StickyNotes = merged.Data.StickyNotes;
+                    }
+                    if (merged.Data.Timetable != null) Data.Timetable = merged.Data.Timetable;
+                    SaveDataMarkSelf(false);
+                }
+
+                Config.CloudServerUrl = url;
+                Config.CloudSyncVersion = merged.SyncVersion;
+                Config.CloudLastSyncIso = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                Storage.SaveConfig(Config);
+
+                ApplyDisplayModeVisibility();
+                RefreshAllViews();
+                return string.Format("已同步云端数据 (v{0})", merged.SyncVersion);
+            }
+            finally
+            {
+                _isCloudSyncInFlight = false;
+            }
+        }
+
+        public async Task<string> CheckForUpdatesAndPromptAsync(bool isManual)
+        {
+            string url = EffectiveCloudServerUrl;
+            if (string.IsNullOrEmpty(url))
+            {
+                return "⚠ 未配置内置云端服务器地址。";
+            }
+
+            UpdateCheckResult res = await CloudSyncService.CheckForUpdateAsync(url, AppMeta.VersionTag);
+            if (!res.Success)
+            {
+                if (isManual)
+                {
+                    MessageBox.Show("检查更新失败：" + res.ErrorMessage, "检查软件更新", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                return "⚠ 检查更新失败：" + res.ErrorMessage;
+            }
+
+            if (!res.HasUpdate)
+            {
+                if (isManual)
+                {
+                    MessageBox.Show(
+                        string.Format("当前版本 {0} 已与服务器最新版本 ({1}) 一致，无需更新。", AppMeta.VersionTag, res.LatestVersion),
+                        "已是最新版本",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                return string.Format("✓ 当前已是最新版本 ({0})", AppMeta.VersionTag);
+            }
+
+            if (!isManual && !res.IsMandatory
+                && string.Equals(Config.SkippedUpdateVersion, res.LatestVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                return "已忽略版本 " + res.LatestVersion;
+            }
+
+            Action openPrompt = delegate
+            {
+                var win = new UpdatePromptWindow(
+                    res,
+                    Config.PanelTheme,
+                    delegate(string skippedVer)
+                    {
+                        Config.SkippedUpdateVersion = skippedVer;
+                        Storage.SaveConfig(Config);
+                    },
+                    delegate
+                    {
+                        Shutdown();
+                        if (Application.Current != null) Application.Current.Shutdown();
+                    });
+                win.Show();
+            };
+
+            if (Application.Current != null && Application.Current.Dispatcher != null)
+            {
+                await Application.Current.Dispatcher.InvokeAsync(openPrompt);
+            }
+
+            return string.Format("发现新版本 {0}", res.LatestVersion);
+        }
+
+        private void ApplyThemeFromOutside()
+        {
+            if (Application.Current != null && Application.Current.Dispatcher != null)
+            {
+                Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (_dashboardWindow != null) _dashboardWindow.ApplyThemeAndRefreshAll();
+                    RefreshAllViews();
+                }));
             }
         }
     }

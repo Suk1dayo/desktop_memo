@@ -4,7 +4,6 @@ struct AuthView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openURL) private var openURL
 
-    @State private var serverUrlInput: String = ""
     @State private var email: String = ""
     @State private var password: String = ""
     @State private var isSubmitting: Bool = false
@@ -17,18 +16,6 @@ struct AuthView: View {
                     headerSection
 
                     VStack(spacing: 14) {
-                        fieldBlock(title: "云端服务器地址") {
-                            TextField("例如 https://memo.yourdomain.com", text: $serverUrlInput)
-                                .keyboardType(.URL)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        }
-
-                        Text("支持带 HTTPS 域名或自建局域网 http://IP:端口")
-                            .font(.caption)
-                            .foregroundStyle(Theme.secondaryInk)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
                         fieldBlock(title: "邮箱账号") {
                             TextField("name@example.com", text: $email)
                                 .keyboardType(.emailAddress)
@@ -86,11 +73,6 @@ struct AuthView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
             .navigationBarHidden(true)
-            .onAppear {
-                if serverUrlInput.isEmpty {
-                    serverUrlInput = store.serverUrl
-                }
-            }
         }
     }
 
@@ -107,7 +89,7 @@ struct AuthView: View {
             Text("DesktopMemo")
                 .font(.system(size: 28, weight: .bold, design: .serif))
                 .foregroundStyle(Theme.ink)
-            Text("云端四象限日程 · 课表 · AI 识图助手")
+            Text("V3beta1 · 云端四象限日程 · 课表 · AI 识图助手")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryInk)
         }
@@ -129,21 +111,16 @@ struct AuthView: View {
 
     @ViewBuilder
     private var webPortalFooter: some View {
-        let trimmed = serverUrlInput.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if let url = URL(string: trimmed), (trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")) {
+        let base = store.serverUrl.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if let url = URL(string: base + "/?auth=register") ?? URL(string: base) {
             Button {
                 openURL(url)
             } label: {
-                Text("还没有账号或忘记密码？前往网页端注册 / 重置")
+                Text("还没有账号或忘记密码？前往官网注册 / 重置")
                     .font(.footnote)
                     .foregroundStyle(Theme.accent)
             }
             .padding(.top, 4)
-        } else {
-            Text("首次注册账号请填写服务器地址后点击或前往网页端完成邮箱验证")
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryInk)
-                .multilineTextAlignment(.center)
         }
     }
 
@@ -153,7 +130,7 @@ struct AuthView: View {
         _Concurrency.Task {
             defer { isSubmitting = false }
             do {
-                try await store.signIn(serverUrl: serverUrlInput, email: email, password: password)
+                try await store.signIn(email: email, password: password)
             } catch {
                 errorMessage = error.localizedDescription
             }

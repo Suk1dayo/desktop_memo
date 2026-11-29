@@ -1,0 +1,100 @@
+{
+  "host": "0.0.0.0",
+  "port": 8780,
+  "publicBaseUrl": "",
+  "trustProxy": true,
+  "security": {
+    "jwtSecret": "",
+    "masterKeyHex": "",
+    "adminToken": "",
+    "tokenTtlDays": 30,
+    "allowDevCodeInConsole": true
+  },
+  "filing": {
+    "reviewMode": false,
+    "siteName": "DesktopMemo 桌面便签",
+    "siteSubtitle": "轻量安静的 AI 跨端桌面便签、四象限日程与高校课表助手",
+    "ownerName": "请在 server_config.json 填写备案主体名称",
+    "contactEmail": "support@example.com",
+    "icpNumber": "京ICP备XXXXXXXX号-1",
+    "icpUrl": "https://beian.miit.gov.cn/",
+    "isSampleIcp": true,
+    "psbNumber": "",
+    "psbCode": "",
+    "psbUrl": "https://beian.mps.gov.cn/#/query/webSearch?code=",
+    "copyrightYear": "2026"
+  },
+  "smtp": {
+    "enabled": false,
+    "host": "smtp.qq.com",
+    "port": 465,
+    "secure": true,
+    "user": "",
+    "pass": "",
+    "fromName": "DesktopMemo 账号安全",
+    "fromEmail": ""
+  },
+  "releases": {
+    "latestVersion": "2.11",
+    "githubReleasesUrl": "https://github.com/Suk1dayo/desktop_memo/releases",
+    "releaseNotes": "v2.11 新增高校教务 MIS 课表直连、拖拽调课与语音快记；v3.0 云端服务持续迭代中。",
+    "publishedAt": "2026-11-28T12:00:00+08:00",
+    "fallbackDownloads": [
+      {
+        "platform": "windows_setup",
+        "label": "Windows 安装包 (推荐)",
+        "version": "2.11",
+        "fileName": "DesktopMemoSetup.exe",
+        "downloadUrl": "https://github.com/Suk1dayo/desktop_memo/releases/download/v2.11/DesktopMemoSetup.exe",
+        "sha256": "",
+        "fileSize": 389632,
+        "available": true,
+        "note": "含向导安装、桌面快捷方式与自动配置，支持 Win10 / Win11（免登录直接下载）"
+      },
+      {
+        "platform": "windows_portable",
+        "label": "Windows 绿色便携版",
+        "version": "2.11",
+        "fileName": "DesktopMemo.exe",
+        "downloadUrl": "https://github.com/Suk1dayo/desktop_memo/releases/download/v2.11/DesktopMemo.exe",
+        "sha256": "",
+        "fileSize": 494592,
+        "available": true,
+        "note": "单文件免安装，支持纯本地离线模式，也可按需登录同步云端数据"
+      },
+      {
+        "platform": "windows_server",
+        "label": "Windows 局域网同步端",
+        "version": "2.11",
+        "fileName": "DesktopMemoServer.exe",
+        "downloadUrl": "https://github.com/Suk1dayo/desktop_memo/releases/download/v2.11/DesktopMemoServer.exe",
+        "sha256": "",
+        "fileSize": 112640,
+        "available": true,
+        "note": "适合旧版个人局域网自建同步服务"
+      },
+      {
+        "platform": "android",
+        "label": "Android APK",
+        "version": "3.0.0-alpha",
+        "fileName": "",
+        "downloadUrl": "",
+        "sha256": "",
+        "fileSize": 0,
+        "available": false,
+        "note": "Phase 4 即将发布：React Native 原生构建安装包"
+      },
+      {
+        "platform": "ios",
+        "label": "iOS / iPadOS (TestFlight)",
+        "version": "3.0.0-alpha",
+        "fileName": "",
+        "downloadUrl": "",
+        "sha256": "",
+        "fileSize": 0,
+        "available": false,
+        "note": "Phase 4 即将发布：支持 iPhone 与 iPad 协同"
+      }
+    ]
+  }
+}

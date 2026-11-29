@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+    } catch {}
+  </script>
+  <title>用户服务协议 · DesktopMemo 桌面便签</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="scroll-progress" aria-hidden="true"></div>
+    <div class="container header-inner">
+      <a class="brand-link" href="/" aria-label="DesktopMemo 首页">
+        <img class="brand-logo" src="/logo.png" alt="DesktopMemo" width="34" height="34">
+        <span class="brand-text"><strong id="headerSiteName">DesktopMemo</strong></span>
+      </a>
+      <div class="header-right">
+        <nav class="site-nav" aria-label="页面导航">
+          <a href="/#features">核心特性</a>
+          <a href="/download">客户端下载</a>
+          <a href="/privacy">隐私政策</a>
+        </nav>
+        <div class="header-actions" id="headerAuthArea">
+          <a href="/" class="btn btn-secondary">返回首页</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container legal-main">
+    <article class="card legal-card">
+      <h1>DesktopMemo 用户服务协议</h1>
+      <p class="muted-note">更新日期：2026 年 11 月 28 日</p>
+
+      <h2>1. 服务内容与软件许可</h2>
+      <p>DesktopMemo 为个人效率工具，提供 Windows 桌面端、Web 端及后续移动端客户端下载与可选云端数据同步服务。软件安装包可在官网免登录下载。</p>
+
+      <h2>2. 账号安全与使用规范</h2>
+      <ul>
+        <li>用户应妥善保管注册邮箱、登录密码及个人填写的第三方 AI 接口凭证，不得利用本服务存储或传播违法违规内容。</li>
+        <li>请勿对注册、验证码发送等接口实施恶意刷取、自动化攻击或未授权探测。</li>
+      </ul>
+
+      <h2>3. 第三方教务与 AI 服务说明</h2>
+      <p>课表导入与 AI 整理功能依赖用户自行选择的高校教务系统页面或第三方大模型接口（如 DeepSeek），相关接口可用性与额度由对应服务方提供并遵循其使用条款。</p>
+
+      <h2>4. 服务变更与数据导出</h2>
+      <p>运营方有权根据版本规划迭代或维护云端服务。建议重要数据定期使用桌面端本地备份或官网 JSON 导出功能留存。</p>
+
+      <h2>5. 联系方式</h2>
+      <p>如遇到版本更新、备案或账号问题，请联系：<a id="legalContactEmail" href="mailto:support@example.com">support@example.com</a>。</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <strong id="footerSiteName">DesktopMemo 桌面便签</strong>
+        <div class="footer-links">
+          <a href="/">官网首页</a>
+          <a href="/download">客户端下载</a>
+          <a href="/privacy">隐私政策</a>
+        </div>
+      </div>
+      <div class="footer-filing">
+        <div class="filing-badges">
+          <a id="icpLink" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer"><span id="icpText"></span></a>
+          <a id="psbLink" class="psb-link hidden" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer"><span id="psbText"></span></a>
+        </div>
+        <span id="copyrightText" class="muted-note">© 2026 DesktopMemo</span>
+      </div>
+    </div>
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>

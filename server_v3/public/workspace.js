@@ -1,0 +1,1446 @@
+(function () {
+  'use strict';
+
+  const THEME_KEY = 'dm_theme_v3';
+  const DEFAULT_SECTION_TIMES = [
+    [1, '08:00', '08:45'],
+    [2, '08:55', '09:40'],
+    [3, '10:00', '10:45'],
+    [4, '10:55', '11:40'],
+    [5, '14:00', '14:45'],
+    [6, '14:55', '15:40'],
+    [7, '16:00', '16:45'],
+    [8, '16:55', '17:40'],
+    [9, '19:00', '19:45'],
+    [10, '19:55', '20:40'],
+    [11, '20:50', '21:35'],
+    [12, '21:40', '22:25'],
+    [13, '22:30', '23:15'],
+    [14, '23:20', '23:55'],
+  ];
+
+  const AI_PRESETS = {
+    deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
+    deepseek_reasoner: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-reasoner' },
+    openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-72B-Instruct' },
+    qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+    custom: { baseUrl: '', model: '' },
+  };
+
+  const TAB_TITLES = {
+    quadrants: '四象限总览',
+    schedule: '日程与 DDL',
+    timetable: '每周课表',
+    notes: '云端便签',
+    extract: 'AI 对话提取',
+  };
+
+  const state = {
+    user: null,
+    syncVersion: 0,
+    data: null,
+    deletedIds: [],
+    configVersion: 0,
+    aiConfig: null,
+    hasApiKey: false,
+    maskedApiKey: '',
+    activeTab: 'quadrants',
+    scheduleFilter: 'active',
+    searchQuery: '',
+    selectedWeek: 1,
+    pendingAttachments: [],
+    extractImageBase64: '',
+    extractMimeType: 'image/jpeg',
+    extractCandidates: [],
+    undoSnapshot: null,
+    undoTimer: null,
+    syncing: false,
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function uuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'id-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  }
+
+  function nowIsoLocal() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatDateYmd(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  function parseDeadline(iso) {
+    if (!iso || typeof iso !== 'string') return null;
+    const normalized = iso.trim().replace(' ', 'T');
+    const d = new Date(normalized);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  function deadlineInputValue(iso) {
+    if (!iso) return '';
+    const d = parseDeadline(iso);
+    if (!d) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fromDatetimeLocal(val) {
+    if (!val) return '';
+    return val.replace('T', ' ').slice(0, 16);
+  }
+
+  function deadlineBadge(iso, completed) {
+    if (!iso) return null;
+    const target = parseDeadline(iso);
+    if (!target) return { text: iso, cls: '' };
+    if (completed) return { text: iso, cls: '' };
+    const diffMs = target.getTime() - Date.now();
+    if (diffMs < 0) {
+      const h = Math.max(1, Math.floor(Math.abs(diffMs) / 3600000));
+      return { text: `已超时 ${h < 48 ? h + 'h' : Math.floor(h / 24) + '天'} · ${iso}`, cls: 'overdue' };
+    }
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 60) return { text: `剩 ${mins} 分钟 · ${iso}`, cls: 'soon' };
+    const hours = Math.floor(diffMs / 3600000);
+    if (hours < 48) return { text: `剩 ${hours} 小时 · ${iso}`, cls: 'soon' };
+    const days = Math.floor(hours / 24);
+    return { text: `剩 ${days} 天 · ${iso}`, cls: '' };
+  }
+
+  function normalizeData(raw) {
+    const base = raw && typeof raw === 'object' ? raw : {};
+    const tt = base.Timetable && typeof base.Timetable === 'object' ? base.Timetable : {};
+    return {
+      SchemaVersion: Number(base.SchemaVersion || 3),
+      Tasks: Array.isArray(base.Tasks) ? base.Tasks : [],
+      Notes: Array.isArray(base.Notes) ? base.Notes : [],
+      Timetable: {
+        SemesterName: tt.SemesterName || '当前学期',
+        SemesterStartMondayIso: tt.SemesterStartMondayIso || formatDateYmd(getMondayOfDate(new Date())),
+        TotalWeeks: Number(tt.TotalWeeks || 20),
+        SectionsPerDay: Number(tt.SectionsPerDay || 0),
+        ShowWeekends: Boolean(tt.ShowWeekends),
+        ShowTimeOnCard: tt.ShowTimeOnCard !== false,
+        ShowLocationOnCard: tt.ShowLocationOnCard !== false,
+        ShowTeacherOnCard: Boolean(tt.ShowTeacherOnCard),
+        RowMinHeight: Number(tt.RowMinHeight || 52),
+        Courses: Array.isArray(tt.Courses) ? tt.Courses : [],
+        SectionTimes: Array.isArray(tt.SectionTimes) && tt.SectionTimes.length > 0
+          ? tt.SectionTimes
+          : DEFAULT_SECTION_TIMES.map(([Section, StartTime, EndTime]) => ({ Section, StartTime, EndTime })),
+        LastSyncIso: tt.LastSyncIso || '',
+      },
+      LastModifiedIso: base.LastModifiedIso || nowIsoLocal(),
+    };
+  }
+
+  function getMondayOfDate(d) {
+    const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const day = dt.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return dt;
+  }
+
+  function computeCurrentWeek(timetable) {
+    if (!timetable || !timetable.SemesterStartMondayIso) return 1;
+    const start = new Date(`${timetable.SemesterStartMondayIso}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return 1;
+    const today = new Date();
+    const diffDays = Math.floor((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - start) / 86400000);
+    const week = Math.floor(diffDays / 7) + 1;
+    return Math.max(1, Math.min(timetable.TotalWeeks || 20, week));
+  }
+
+  function courseOccursInWeek(course, week) {
+    const sw = Number(course.StartWeek || 1);
+    const ew = Number(course.EndWeek || 20);
+    if (Array.isArray(course.ExcludedWeeks) && course.ExcludedWeeks.includes(week)) return false;
+    if (Array.isArray(course.CustomWeeks) && course.CustomWeeks.length > 0) {
+      return course.CustomWeeks.includes(week);
+    }
+    if (week < sw || week > ew) return false;
+    const wt = String(course.WeekType || 'all').toLowerCase();
+    if (wt === 'odd') return week % 2 === 1;
+    if (wt === 'even') return week % 2 === 0;
+    return true;
+  }
+
+  /* 主题切换 + matchMedia 同步 */
+  function applyThemeChoice(choice) {
+    const next = choice === 'light' || choice === 'dark' ? choice : 'system';
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {}
+    if (next === 'system') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', next);
+    }
+    document.querySelectorAll('.theme-seg-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.themeChoice === next ? 'true' : 'false');
+    });
+  }
+
+  function initThemeControls() {
+    let saved = 'system';
+    try {
+      saved = localStorage.getItem(THEME_KEY) || 'system';
+    } catch {}
+    applyThemeChoice(saved);
+    document.querySelectorAll('.theme-seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyThemeChoice(btn.dataset.themeChoice));
+    });
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', () => {
+          try {
+            if ((localStorage.getItem(THEME_KEY) || 'system') === 'system') {
+              applyThemeChoice('system');
+            }
+          } catch {}
+        });
+      }
+    }
+  }
+
+  /* Top-Layer Dialog 动画 + Light Dismiss Fallback */
+  let supportsDisplayTransitionCache;
+  function canTransitionDisplay() {
+    if (supportsDisplayTransitionCache !== undefined) return supportsDisplayTransitionCache;
+    if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+      return false;
+    }
+    const probe = document.createElement('div');
+    probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+    document.body.appendChild(probe);
+    getComputedStyle(probe).display;
+    probe.style.display = 'none';
+    supportsDisplayTransitionCache = getComputedStyle(probe).display === 'block';
+    probe.remove();
+    return supportsDisplayTransitionCache;
+  }
+
+  function supportsTopLayerExit() {
+    return Boolean(window.CSS?.supports?.('overlay', 'auto')) && canTransitionDisplay();
+  }
+
+  async function closeTopLayer(dialogEl) {
+    if (!dialogEl || !dialogEl.open) return;
+    if (!supportsTopLayerExit()) {
+      dialogEl.setAttribute('data-closing', '');
+      const animations = dialogEl.getAnimations({ subtree: true });
+      if (animations.length > 0) {
+        await Promise.race([
+          Promise.allSettled(animations.map((a) => a.finished)),
+          new Promise((r) => setTimeout(r, 400)),
+        ]);
+      }
+      dialogEl.removeAttribute('data-closing');
+    }
+    dialogEl.close();
+  }
+
+  function setupDialogs() {
+    document.querySelectorAll('dialog').forEach((dlg) => {
+      dlg.addEventListener('cancel', (ev) => {
+        ev.preventDefault();
+        closeTopLayer(dlg);
+      });
+
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        dlg.addEventListener('click', (event) => {
+          if (event.target !== dlg) return;
+          const rect = dlg.getBoundingClientRect();
+          const inside =
+            rect.top <= event.clientY &&
+            event.clientY <= rect.top + rect.height &&
+            rect.left <= event.clientX &&
+            event.clientX <= rect.left + rect.width;
+          if (!inside) closeTopLayer(dlg);
+        });
+      }
+    });
+
+    document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = $(btn.getAttribute('data-close-dialog'));
+        if (target) closeTopLayer(target);
+      });
+    });
+  }
+
+  /* Toast & Undo */
+  let toastTimer = null;
+  function showToast(msg, kind = '') {
+    const el = $('wsToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'ws-toast' + (kind ? ` ${kind}` : '');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.add('hidden');
+    }, 3400);
+  }
+
+  function pushUndo(label, snapshotData, snapshotDeletedIds) {
+    state.undoSnapshot = {
+      data: JSON.parse(JSON.stringify(snapshotData)),
+      deletedIds: [...snapshotDeletedIds],
+    };
+    $('wsUndoText').textContent = label;
+    $('wsUndoBanner').classList.remove('hidden');
+    if (state.undoTimer) clearTimeout(state.undoTimer);
+    state.undoTimer = setTimeout(() => {
+      $('wsUndoBanner').classList.add('hidden');
+      state.undoSnapshot = null;
+    }, 8000);
+  }
+
+  /* API 请求 */
+  async function apiJson(url, options = {}) {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+      ...options,
+    });
+    const text = await res.text();
+    let json = {};
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = { ok: false, error: `服务端响应异常 (${res.status})` };
+    }
+    if (!res.ok || json.ok === false) {
+      const err = new Error(json.error || `请求失败 (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  }
+
+  function setSyncBadge(text) {
+    const el = $('wsSyncBadge');
+    if (el) el.textContent = text;
+  }
+
+  async function pullAllCloudState(showSuccessToast = false) {
+    if (state.syncing) return;
+    state.syncing = true;
+    setSyncBadge('同步中…');
+    try {
+      const [syncResp, cfgResp] = await Promise.all([
+        apiJson('/api/sync/state', { method: 'GET' }),
+        apiJson('/api/sync/config?masked=1', { method: 'GET' }),
+      ]);
+      state.syncVersion = Number(syncResp.syncVersion || 0);
+      state.data = normalizeData(syncResp.data);
+      state.deletedIds = Array.isArray(syncResp.deletedIds) ? syncResp.deletedIds : [];
+      state.selectedWeek = computeCurrentWeek(state.data.Timetable);
+      state.configVersion = Number(cfgResp.configVersion || 0);
+      state.aiConfig = cfgResp.config || {};
+      state.hasApiKey = Boolean(cfgResp.hasApiKey);
+      state.maskedApiKey = cfgResp.maskedApiKey || '';
+      setSyncBadge(`已同步 · v${state.syncVersion}`);
+      renderAll();
+      if (showSuccessToast) showToast('已与云端保持最新同步', 'ok');
+    } catch (e) {
+      setSyncBadge('同步异常');
+      showToast(e.message, 'err');
+    } finally {
+      state.syncing = false;
+    }
+  }
+
+  async function pushMergeToCloud(notice) {
+    if (!state.data) return;
+    state.data.LastModifiedIso = nowIsoLocal();
+    setSyncBadge('保存中…');
+    try {
+      const resp = await apiJson('/api/sync/merge', {
+        method: 'POST',
+        body: JSON.stringify({
+          baseSyncVersion: state.syncVersion,
+          data: state.data,
+          deletedIds: state.deletedIds,
+        }),
+      });
+      state.syncVersion = Number(resp.syncVersion || state.syncVersion + 1);
+      state.data = normalizeData(resp.data);
+      state.deletedIds = Array.isArray(resp.deletedIds) ? resp.deletedIds : [];
+      setSyncBadge(`已同步 · v${state.syncVersion}`);
+      renderAll();
+      if (notice) showToast(notice, 'ok');
+    } catch (e) {
+      setSyncBadge('待同步');
+      showToast(e.message, 'err');
+    }
+  }
+
+  /* 安全 DOM 构建任务卡片 */
+  function createTaskCard(task, options = {}) {
+    const card = document.createElement('div');
+    card.className = 'ws-task-card' + (task.Completed ? ' is-done' : '');
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'ws-task-check';
+    cb.checked = Boolean(task.Completed);
+    cb.setAttribute('aria-label', `标记完成 ${task.Title}`);
+    cb.addEventListener('change', async () => {
+      task.Completed = cb.checked;
+      task.CompletedAtIso = cb.checked ? nowIsoLocal() : '';
+      await pushMergeToCloud(cb.checked ? '已标记完成' : '已恢复为待办');
+    });
+
+    const body = document.createElement('div');
+    body.className = 'ws-task-body';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'ws-task-title';
+    titleEl.textContent = task.Title || '(无标题)';
+    body.appendChild(titleEl);
+
+    if (task.Notes) {
+      const notesEl = document.createElement('div');
+      notesEl.className = 'ws-task-notes';
+      notesEl.textContent = task.Notes;
+      body.appendChild(notesEl);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'ws-task-meta';
+
+    if (options.showQuadrantTag) {
+      const qTag = document.createElement('span');
+      qTag.className = 'ws-tag';
+      const qNames = { 1: 'Q1 重要且紧急', 2: 'Q2 重要不紧急', 3: 'Q3 紧急不重要', 4: 'Q4 不重要不紧急' };
+      qTag.textContent = qNames[task.Quadrant] || '未分类';
+      meta.appendChild(qTag);
+    }
+
+    const badge = deadlineBadge(task.DeadlineIso, task.Completed);
+    if (badge) {
+      const dlEl = document.createElement('span');
+      dlEl.className = 'ws-tag' + (badge.cls ? ` ${badge.cls}` : '');
+      dlEl.textContent = badge.text;
+      meta.appendChild(dlEl);
+    }
+
+    if (task.AiReason) {
+      const aiEl = document.createElement('span');
+      aiEl.className = 'ws-tag ai';
+      aiEl.textContent = task.AiScore ? `AI ${task.AiScore} · ${task.AiReason}` : task.AiReason;
+      meta.appendChild(aiEl);
+    }
+
+    if (meta.childNodes.length > 0) body.appendChild(meta);
+
+    if (Array.isArray(task.AttachmentFiles) && task.AttachmentFiles.length > 0) {
+      const strip = document.createElement('div');
+      strip.className = 'ws-thumb-strip';
+      task.AttachmentFiles.forEach((fname) => {
+        const img = document.createElement('img');
+        img.className = 'ws-thumb';
+        img.src = `/api/sync/attachments/${encodeURIComponent(fname)}`;
+        img.alt = fname;
+        img.addEventListener('click', () => {
+          $('imgPreviewFull').src = img.src;
+          $('imgPreviewDialog').showModal();
+        });
+        strip.appendChild(img);
+      });
+      body.appendChild(strip);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'ws-task-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-ghost btn-xs';
+    editBtn.textContent = '编辑';
+    editBtn.addEventListener('click', () => openTaskDialog(task));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-ghost btn-xs';
+    delBtn.textContent = '删除';
+    delBtn.addEventListener('click', async () => {
+      const snapshotData = JSON.parse(JSON.stringify(state.data));
+      const snapshotDeleted = [...state.deletedIds];
+      state.data.Tasks = state.data.Tasks.filter((t) => t.Id !== task.Id);
+      if (!state.deletedIds.includes(task.Id)) state.deletedIds.push(task.Id);
+      pushUndo(`已删除「${task.Title}」`, snapshotData, snapshotDeleted);
+      await pushMergeToCloud('');
+    });
+
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
+    card.appendChild(cb);
+    card.appendChild(body);
+    card.appendChild(actions);
+    return card;
+  }
+
+  /* 渲染各视图 */
+  function renderQuadrants() {
+    const tasks = state.data ? state.data.Tasks : [];
+    const active = tasks.filter((t) => !t.Completed);
+    const done = tasks.filter((t) => t.Completed);
+    const overdue = active.filter((t) => {
+      const d = parseDeadline(t.DeadlineIso);
+      return d && d.getTime() < Date.now();
+    });
+    const todayCourses = (state.data?.Timetable?.Courses || []).filter((c) => {
+      const jsDay = new Date().getDay();
+      const dow = jsDay === 0 ? 7 : jsDay;
+      return Number(c.DayOfWeek) === dow && courseOccursInWeek(c, computeCurrentWeek(state.data.Timetable));
+    });
+
+    const strip = $('wsStatsStrip');
+    strip.textContent = '';
+    [
+      ['未完成待办', String(active.length)],
+      ['已超时 DDL', String(overdue.length)],
+      ['今日课程', String(todayCourses.length)],
+      ['累计已完成', String(done.length)],
+    ].forEach(([label, val]) => {
+      const box = document.createElement('div');
+      box.className = 'ws-stat-pill';
+      const s = document.createElement('small');
+      s.textContent = label;
+      const b = document.createElement('strong');
+      b.textContent = val;
+      box.appendChild(s);
+      box.appendChild(b);
+      strip.appendChild(box);
+    });
+
+    for (let q = 1; q <= 4; q++) {
+      const listEl = $(`qList${q}`);
+      listEl.textContent = '';
+      const qTasks = active
+        .filter((t) => (q === 2 && (!t.Quadrant || t.Quadrant === 0) ? true : Number(t.Quadrant) === q))
+        .sort((a, b) => {
+          const da = parseDeadline(a.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
+          const db = parseDeadline(b.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
+          return da - db;
+        });
+      $(`qCount${q}`).textContent = String(qTasks.length);
+      if (qTasks.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'ws-empty';
+        empty.textContent = '暂无待办事项';
+        listEl.appendChild(empty);
+      } else {
+        qTasks.forEach((t) => listEl.appendChild(createTaskCard(t)));
+      }
+    }
+  }
+
+  function renderSchedule() {
+    const listEl = $('wsScheduleList');
+    listEl.textContent = '';
+    const allTasks = state.data ? state.data.Tasks : [];
+    const query = state.searchQuery.trim().toLowerCase();
+
+    const filtered = allTasks.filter((t) => {
+      if (state.scheduleFilter === 'active' && t.Completed) return false;
+      if (state.scheduleFilter === 'done' && !t.Completed) return false;
+      if (state.scheduleFilter === 'overdue') {
+        if (t.Completed) return false;
+        const d = parseDeadline(t.DeadlineIso);
+        if (!d || d.getTime() >= Date.now()) return false;
+      }
+      if (query) {
+        const hay = `${t.Title || ''} ${t.Notes || ''} ${t.AiReason || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      if (Boolean(a.Completed) !== Boolean(b.Completed)) return a.Completed ? 1 : -1;
+      const da = parseDeadline(a.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
+      const db = parseDeadline(b.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
+      return da - db;
+    });
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'ws-empty';
+      empty.textContent = '当前筛选条件下没有日程。';
+      listEl.appendChild(empty);
+      return;
+    }
+    filtered.forEach((t) => listEl.appendChild(createTaskCard(t, { showQuadrantTag: true })));
+  }
+
+  function renderTimetable() {
+    const tt = state.data.Timetable;
+    const totalWeeks = Math.max(1, Number(tt.TotalWeeks || 20));
+    if (state.selectedWeek < 1) state.selectedWeek = 1;
+    if (state.selectedWeek > totalWeeks) state.selectedWeek = totalWeeks;
+
+    const currentWeek = computeCurrentWeek(tt);
+    $('ttWeekLabel').textContent = `第 ${state.selectedWeek} 周` + (state.selectedWeek === currentWeek ? '（本周）' : '');
+    $('ttSemesterMeta').textContent = `${tt.SemesterName || '当前学期'} · 开学周一 ${tt.SemesterStartMondayIso || ''}`;
+
+    const showWeekends = Boolean(tt.ShowWeekends) ||
+      (tt.Courses || []).some((c) => Number(c.DayOfWeek) >= 6);
+    const days = showWeekends ? 7 : 5;
+    const maxSec = Math.max(
+      tt.SectionsPerDay > 0 ? tt.SectionsPerDay : 12,
+      ...(tt.Courses || []).map((c) => Number(c.EndSection || 0))
+    );
+
+    const grid = $('wsTimetableGrid');
+    grid.textContent = '';
+    grid.style.gridTemplateColumns = `72px repeat(${days}, minmax(110px, 1fr))`;
+
+    const corner = document.createElement('div');
+    corner.className = 'ws-tt-head';
+    corner.textContent = '节次';
+    grid.appendChild(corner);
+
+    const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const jsDay = new Date().getDay();
+    const todayDow = jsDay === 0 ? 7 : jsDay;
+
+    for (let d = 1; d <= days; d++) {
+      const h = document.createElement('div');
+      h.className = 'ws-tt-head' + (state.selectedWeek === currentWeek && d === todayDow ? ' is-today' : '');
+      h.textContent = dayNames[d - 1];
+      grid.appendChild(h);
+    }
+
+    const secMap = new Map();
+    (tt.SectionTimes || []).forEach((s) => secMap.set(Number(s.Section), s));
+
+    for (let s = 1; s <= maxSec; s++) {
+      const slot = secMap.get(s);
+      const secCell = document.createElement('div');
+      secCell.className = 'ws-tt-sec';
+      secCell.style.gridColumn = '1';
+      secCell.style.gridRow = String(s + 1);
+      const numEl = document.createElement('strong');
+      numEl.textContent = String(s);
+      secCell.appendChild(numEl);
+      if (slot && slot.StartTime) {
+        const tm = document.createElement('span');
+        tm.textContent = slot.StartTime;
+        secCell.appendChild(tm);
+      }
+      grid.appendChild(secCell);
+
+      for (let d = 1; d <= days; d++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'ws-tt-cell-empty';
+        emptyCell.style.gridColumn = String(d + 1);
+        emptyCell.style.gridRow = String(s + 1);
+        grid.appendChild(emptyCell);
+      }
+    }
+
+    (tt.Courses || []).forEach((course) => {
+      const dow = Number(course.DayOfWeek || 1);
+      if (dow < 1 || dow > days) return;
+      if (!courseOccursInWeek(course, state.selectedWeek)) return;
+      const startSec = Math.max(1, Number(course.StartSection || 1));
+      const endSec = Math.max(startSec, Math.min(maxSec, Number(course.EndSection || startSec)));
+
+      const block = document.createElement('div');
+      block.className = 'ws-tt-course';
+      block.style.gridColumn = String(dow + 1);
+      block.style.gridRow = `${startSec + 1} / ${endSec + 2}`;
+      block.style.backgroundColor = course.ColorHex || '#C96442';
+
+      const nameEl = document.createElement('strong');
+      nameEl.textContent = course.Name || '未命名课程';
+      block.appendChild(nameEl);
+
+      if (course.Location) {
+        const loc = document.createElement('span');
+        loc.textContent = `@ ${course.Location}`;
+        block.appendChild(loc);
+      }
+      if (course.Teacher) {
+        const tea = document.createElement('span');
+        tea.textContent = course.Teacher;
+        block.appendChild(tea);
+      }
+
+      block.addEventListener('click', () => openCourseDialog(course));
+      grid.appendChild(block);
+    });
+  }
+
+  function renderNotes() {
+    const grid = $('wsNotesGrid');
+    grid.textContent = '';
+    const notes = state.data ? state.data.Notes : [];
+    if (notes.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'ws-empty';
+      empty.textContent = '暂无云端便签，点击右上角「+ 新建便签」开始记录。';
+      grid.appendChild(empty);
+      return;
+    }
+
+    const filterLabels = {
+      all: '全部未完成',
+      timetable: '今日课表',
+      q1: 'Q1 重要且紧急',
+      q2: 'Q2 重要不紧急',
+      q3: 'Q3 紧急不重要',
+      q4: 'Q4 不重要不紧急',
+      custom: '纯文本',
+    };
+
+    notes.forEach((note) => {
+      const card = document.createElement('article');
+      card.className = 'ws-note-card';
+
+      const head = document.createElement('div');
+      head.className = 'ws-note-card-head';
+      const title = document.createElement('strong');
+      title.textContent = note.Title || '未命名便签';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn btn-secondary btn-xs';
+      editBtn.textContent = '编辑';
+      editBtn.addEventListener('click', () => openNoteDialog(note));
+      head.appendChild(title);
+      head.appendChild(editBtn);
+
+      const tag = document.createElement('span');
+      tag.className = 'ws-tag';
+      tag.textContent = `模式：${filterLabels[note.FilterMode] || note.FilterMode || 'all'} · 主题：${note.Theme || 'cream'}`;
+
+      const body = document.createElement('div');
+      body.className = 'ws-note-content';
+      body.textContent = note.Content || '（暂无纯文本随手记）';
+
+      card.appendChild(head);
+      card.appendChild(tag);
+      card.appendChild(body);
+      grid.appendChild(card);
+    });
+  }
+
+  function renderAll() {
+    if (!state.data) return;
+    renderQuadrants();
+    renderSchedule();
+    renderTimetable();
+    renderNotes();
+  }
+
+  /* 弹窗打开与提交 */
+  function renderPendingAttachChips() {
+    const list = $('taskAttachList');
+    list.textContent = '';
+    state.pendingAttachments.forEach((fname, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'ws-attach-chip';
+      const link = document.createElement('span');
+      link.textContent = fname;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'btn btn-ghost btn-xs';
+      rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        state.pendingAttachments.splice(idx, 1);
+        renderPendingAttachChips();
+      });
+      chip.appendChild(link);
+      chip.appendChild(rm);
+      list.appendChild(chip);
+    });
+  }
+
+  function openTaskDialog(task = null) {
+    $('taskDialogTitle').textContent = task ? '编辑日程' : '新建日程';
+    $('taskEditId').value = task ? task.Id : '';
+    $('taskTitleInput').value = task ? task.Title || '' : '';
+    $('taskQuadrantInput').value = String(task && task.Quadrant >= 1 && task.Quadrant <= 4 ? task.Quadrant : 2);
+    $('taskDeadlineInput').value = task ? deadlineInputValue(task.DeadlineIso) : '';
+    $('taskNotesInput').value = task ? task.Notes || '' : '';
+    state.pendingAttachments = task && Array.isArray(task.AttachmentFiles) ? [...task.AttachmentFiles] : [];
+    renderPendingAttachChips();
+    $('taskDialog').showModal();
+  }
+
+  function openCourseDialog(course = null) {
+    $('courseDialogTitle').textContent = course ? '编辑课程' : '添加课程';
+    $('courseEditId').value = course ? course.Id : '';
+    $('courseNameInput').value = course ? course.Name || '' : '';
+    $('courseTeacherInput').value = course ? course.Teacher || '' : '';
+    $('courseLocationInput').value = course ? course.Location || '' : '';
+    $('courseDayInput').value = String(course?.DayOfWeek || 1);
+    $('courseWeekTypeInput').value = course?.WeekType || 'all';
+    $('courseStartSecInput').value = String(course?.StartSection || 1);
+    $('courseEndSecInput').value = String(course?.EndSection || 2);
+    $('courseStartWeekInput').value = String(course?.StartWeek || 1);
+    $('courseEndWeekInput').value = String(course?.EndWeek || 16);
+    $('courseColorInput').value = /^#[0-9a-fA-F]{6}$/.test(course?.ColorHex || '') ? course.ColorHex : '#C96442';
+    $('courseDeleteBtn').classList.toggle('hidden', !course);
+    $('courseDialog').showModal();
+  }
+
+  function openNoteDialog(note = null) {
+    $('noteDialogTitle').textContent = note ? '编辑便签' : '新建便签';
+    $('noteEditId').value = note ? note.Id : '';
+    $('noteTitleInput').value = note ? note.Title || '' : '桌面便签';
+    $('noteFilterInput').value = note?.FilterMode || 'all';
+    $('noteThemeInput').value = note?.Theme || 'cream';
+    $('noteContentInput').value = note ? note.Content || '' : '';
+    $('noteDeleteBtn').classList.toggle('hidden', !note);
+    $('noteDialog').showModal();
+  }
+
+  function openAiConfigDialog() {
+    const cfg = state.aiConfig || {};
+    $('aiPresetSelect').value = cfg.AiProviderPreset || 'deepseek';
+    $('aiBaseUrlInput').value = cfg.AiBaseUrl || 'https://api.deepseek.com';
+    $('aiModelInput').value = cfg.AiModel || 'deepseek-chat';
+    $('aiApiKeyInput').value = '';
+    $('aiKeyStateHint').textContent = state.hasApiKey
+      ? `云端已安全加密保存 API Key（${state.maskedApiKey || '已配置'}），留空表示继续使用原 Key。`
+      : '尚未保存 API Key，请输入后保存即可开启云端 AI 功能。';
+    $('aiConfigTestResult').classList.add('hidden');
+    $('aiConfigDialog').showModal();
+  }
+
+  /* 图片压缩（<=1600px JPEG 0.85） */
+  function compressImageToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1600;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          URL.revokeObjectURL(url);
+          resolve(dataUrl);
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('图片读取失败'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function uploadCompressedAttachment(file) {
+    const dataUrl = await compressImageToDataUrl(file);
+    const base64 = dataUrl.split(',')[1] || '';
+    const safeName = `${Date.now()}_${(file.name || 'image.jpg').replace(/[^a-zA-Z0-9._-]/g, '_')}.jpg`;
+    const resp = await apiJson('/api/sync/attachments', {
+      method: 'POST',
+      body: JSON.stringify({
+        fileName: safeName,
+        mimeType: 'image/jpeg',
+        dataBase64: base64,
+      }),
+    });
+    return resp.fileName;
+  }
+
+  /* Tab 切换 */
+  function switchTab(tab) {
+    if (!TAB_TITLES[tab]) return;
+    state.activeTab = tab;
+    $('wsPageTitle').textContent = TAB_TITLES[tab];
+    document.querySelectorAll('.ws-view').forEach((v) => {
+      v.classList.toggle('hidden', v.id !== `tab-${tab}`);
+      v.classList.toggle('active', v.id === `tab-${tab}`);
+    });
+    document.querySelectorAll('.ws-nav-item, .ws-mob-tab').forEach((btn) => {
+      const isCur = btn.dataset.tab === tab;
+      btn.classList.toggle('active', isCur);
+      if (btn.hasAttribute('aria-selected')) {
+        btn.setAttribute('aria-selected', isCur ? 'true' : 'false');
+      }
+    });
+  }
+
+  function showAuthenticatedUi(user) {
+    state.user = user;
+    $('wsBootMask').classList.add('hidden');
+    $('wsAuthGate').classList.add('hidden');
+    $('wsApp').classList.remove('hidden');
+    $('wsUserName').textContent = user.nickname || user.email;
+    $('wsUserEmail').textContent = user.email;
+    $('wsAdminLink').classList.toggle('hidden', !user.isAdmin);
+  }
+
+  function showUnauthenticatedUi() {
+    state.user = null;
+    $('wsBootMask').classList.add('hidden');
+    $('wsApp').classList.add('hidden');
+    $('wsAuthGate').classList.remove('hidden');
+  }
+
+  function renderExtractCandidates() {
+    const wrap = $('aiExtractCandidates');
+    wrap.textContent = '';
+    const items = state.extractCandidates || [];
+    $('aiImportAllBtn').classList.toggle('hidden', items.length === 0);
+
+    items.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'ws-task-card';
+      const body = document.createElement('div');
+      body.className = 'ws-task-body';
+      const t = document.createElement('div');
+      t.className = 'ws-task-title';
+      t.textContent = item.title;
+      body.appendChild(t);
+      if (item.notes) {
+        const n = document.createElement('div');
+        n.className = 'ws-task-notes';
+        n.textContent = item.notes;
+        body.appendChild(n);
+      }
+      const meta = document.createElement('div');
+      meta.className = 'ws-task-meta';
+      const qEl = document.createElement('span');
+      qEl.className = 'ws-tag';
+      qEl.textContent = `Q${item.quadrant || 2}`;
+      meta.appendChild(qEl);
+      if (item.deadlineIso) {
+        const dEl = document.createElement('span');
+        dEl.className = 'ws-tag soon';
+        dEl.textContent = item.deadlineIso;
+        meta.appendChild(dEl);
+      }
+      if (item.aiReason) {
+        const rEl = document.createElement('span');
+        rEl.className = 'ws-tag ai';
+        rEl.textContent = item.aiReason;
+        meta.appendChild(rEl);
+      }
+      body.appendChild(meta);
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'btn btn-secondary btn-xs';
+      addBtn.textContent = '加入日程';
+      addBtn.addEventListener('click', async () => {
+        state.data.Tasks.unshift({
+          Id: uuid(),
+          Title: item.title,
+          Notes: item.notes || '',
+          DeadlineIso: item.deadlineIso || '',
+          RemindAtIso: '',
+          Reminded: false,
+          Quadrant: item.quadrant || 2,
+          AiScore: 75,
+          AiReason: item.aiReason || 'AI 提取',
+          Completed: false,
+          CompletedAtIso: '',
+          CreatedAtIso: nowIsoLocal(),
+          NoteId: '',
+          AttachmentFiles: [],
+        });
+        state.extractCandidates.splice(idx, 1);
+        renderExtractCandidates();
+        await pushMergeToCloud('已加入日程并同步云端');
+      });
+
+      card.appendChild(body);
+      card.appendChild(addBtn);
+      wrap.appendChild(card);
+    });
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('wsLoginForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const email = $('wsLoginEmail').value.trim();
+      const password = $('wsLoginPassword').value;
+      const msg = $('wsLoginMsg');
+      msg.className = 'ws-status hidden';
+      $('wsLoginSubmitBtn').disabled = true;
+      try {
+        const resp = await apiJson('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        showAuthenticatedUi(resp.user);
+        await pullAllCloudState(false);
+      } catch (e) {
+        msg.textContent = e.message;
+        msg.className = 'ws-status err';
+      } finally {
+        $('wsLoginSubmitBtn').disabled = false;
+      }
+    });
+
+    $('wsLogoutBtn').addEventListener('click', async () => {
+      try {
+        await apiJson('/api/auth/logout', { method: 'POST', body: '{}' });
+      } catch {}
+      showUnauthenticatedUi();
+    });
+
+    $('wsSyncBtn').addEventListener('click', () => pullAllCloudState(true));
+    $('wsNewTaskBtn').addEventListener('click', () => openTaskDialog(null));
+    $('wsNewNoteBtn').addEventListener('click', () => openNoteDialog(null));
+    $('wsAiConfigBtn').addEventListener('click', () => openAiConfigDialog());
+
+    $('wsUndoBtn').addEventListener('click', async () => {
+      if (!state.undoSnapshot) return;
+      state.data = state.undoSnapshot.data;
+      state.deletedIds = state.undoSnapshot.deletedIds;
+      state.undoSnapshot = null;
+      $('wsUndoBanner').classList.add('hidden');
+      await pushMergeToCloud('已撤销刚才的删除操作');
+    });
+
+    /* AI 智能排序 */
+    $('wsAiSortBtn').addEventListener('click', async () => {
+      if (!state.hasApiKey) {
+        showToast('请先配置云端 AI API Key', 'err');
+        openAiConfigDialog();
+        return;
+      }
+      const btn = $('wsAiSortBtn');
+      btn.disabled = true;
+      btn.textContent = '排序中…';
+      try {
+        const active = state.data.Tasks.filter((t) => !t.Completed);
+        const resp = await apiJson('/api/ai/sort', {
+          method: 'POST',
+          body: JSON.stringify({ tasks: active, nowIso: new Date().toISOString() }),
+        });
+        const map = new Map((resp.assignments || []).map((a) => [a.id, a]));
+        state.data.Tasks.forEach((t) => {
+          const hit = map.get(t.Id);
+          if (hit) {
+            t.Quadrant = hit.quadrant;
+            t.AiScore = hit.aiScore;
+            t.AiReason = hit.aiReason;
+          }
+        });
+        await pushMergeToCloud(`已完成 ${map.size} 条待办的四象限排序`);
+      } catch (e) {
+        showToast(e.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ AI 排序';
+      }
+    });
+
+    /* 日程过滤与搜索 */
+    $('scheduleFilterPills').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-filter]');
+      if (!btn) return;
+      state.scheduleFilter = btn.dataset.filter;
+      $('scheduleFilterPills').querySelectorAll('[data-filter]').forEach((p) => {
+        p.classList.toggle('active', p === btn);
+      });
+      renderSchedule();
+    });
+
+    $('scheduleSearchInput').addEventListener('input', (ev) => {
+      state.searchQuery = ev.target.value;
+      renderSchedule();
+    });
+
+    /* 课表控制 */
+    $('ttPrevWeekBtn').addEventListener('click', () => {
+      state.selectedWeek = Math.max(1, state.selectedWeek - 1);
+      renderTimetable();
+    });
+    $('ttNextWeekBtn').addEventListener('click', () => {
+      const maxW = Number(state.data?.Timetable?.TotalWeeks || 20);
+      state.selectedWeek = Math.min(maxW, state.selectedWeek + 1);
+      renderTimetable();
+    });
+    $('ttCurrentWeekBtn').addEventListener('click', () => {
+      state.selectedWeek = computeCurrentWeek(state.data?.Timetable);
+      renderTimetable();
+    });
+    $('ttNewCourseBtn').addEventListener('click', () => openCourseDialog(null));
+    $('ttSemesterBtn').addEventListener('click', () => {
+      const tt = state.data.Timetable;
+      $('semNameInput').value = tt.SemesterName || '';
+      $('semStartMondayInput').value = tt.SemesterStartMondayIso || '';
+      $('semTotalWeeksInput').value = String(tt.TotalWeeks || 20);
+      $('semShowWeekendsInput').checked = Boolean(tt.ShowWeekends);
+      $('semesterDialog').showModal();
+    });
+
+    /* 任务表单 */
+    $('taskAttachFileInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files?.[0];
+      ev.target.value = '';
+      if (!file) return;
+      try {
+        showToast('正在上传图片附件…');
+        const fname = await uploadCompressedAttachment(file);
+        state.pendingAttachments.push(fname);
+        renderPendingAttachChips();
+        showToast('图片附件已上传', 'ok');
+      } catch (e) {
+        showToast(e.message, 'err');
+      }
+    });
+
+    $('taskForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const id = $('taskEditId').value;
+      const title = $('taskTitleInput').value.trim();
+      if (!title) return;
+      const payload = {
+        Title: title,
+        Notes: $('taskNotesInput').value.trim(),
+        Quadrant: Number($('taskQuadrantInput').value || 2),
+        DeadlineIso: fromDatetimeLocal($('taskDeadlineInput').value),
+        AttachmentFiles: [...state.pendingAttachments],
+      };
+      if (id) {
+        const hit = state.data.Tasks.find((t) => t.Id === id);
+        if (hit) Object.assign(hit, payload);
+      } else {
+        state.data.Tasks.unshift({
+          Id: uuid(),
+          ...payload,
+          RemindAtIso: '',
+          Reminded: false,
+          AiScore: 0,
+          AiReason: '',
+          Completed: false,
+          CompletedAtIso: '',
+          CreatedAtIso: nowIsoLocal(),
+          NoteId: '',
+        });
+      }
+      await closeTopLayer($('taskDialog'));
+      await pushMergeToCloud(id ? '日程已更新' : '新日程已保存并同步');
+    });
+
+    /* 课程表单 */
+    $('courseForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const id = $('courseEditId').value;
+      const startSec = Number($('courseStartSecInput').value || 1);
+      const endSec = Math.max(startSec, Number($('courseEndSecInput').value || startSec));
+      const payload = {
+        Name: $('courseNameInput').value.trim(),
+        Teacher: $('courseTeacherInput').value.trim(),
+        Location: $('courseLocationInput').value.trim(),
+        DayOfWeek: Number($('courseDayInput').value || 1),
+        WeekType: $('courseWeekTypeInput').value || 'all',
+        StartSection: startSec,
+        EndSection: endSec,
+        StartWeek: Number($('courseStartWeekInput').value || 1),
+        EndWeek: Math.max(Number($('courseStartWeekInput').value || 1), Number($('courseEndWeekInput').value || 16)),
+        ColorHex: $('courseColorInput').value || '#C96442',
+        CustomWeeks: [],
+        ExcludedWeeks: [],
+      };
+      if (id) {
+        const hit = state.data.Timetable.Courses.find((c) => c.Id === id);
+        if (hit) Object.assign(hit, payload);
+      } else {
+        state.data.Timetable.Courses.push({ Id: uuid(), ...payload });
+      }
+      await closeTopLayer($('courseDialog'));
+      await pushMergeToCloud(id ? '课程已更新' : '课程已添加');
+    });
+
+    $('courseDeleteBtn').addEventListener('click', async () => {
+      const id = $('courseEditId').value;
+      if (!id) return;
+      state.data.Timetable.Courses = state.data.Timetable.Courses.filter((c) => c.Id !== id);
+      if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+      await closeTopLayer($('courseDialog'));
+      await pushMergeToCloud('课程已删除');
+    });
+
+    $('semesterForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      state.data.Timetable.SemesterName = $('semNameInput').value.trim() || '当前学期';
+      state.data.Timetable.SemesterStartMondayIso = $('semStartMondayInput').value || state.data.Timetable.SemesterStartMondayIso;
+      state.data.Timetable.TotalWeeks = Math.max(1, Number($('semTotalWeeksInput').value || 20));
+      state.data.Timetable.ShowWeekends = $('semShowWeekendsInput').checked;
+      state.selectedWeek = computeCurrentWeek(state.data.Timetable);
+      await closeTopLayer($('semesterDialog'));
+      await pushMergeToCloud('学期设置已保存');
+    });
+
+    /* 便签表单 */
+    $('noteForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const id = $('noteEditId').value;
+      const payload = {
+        Title: $('noteTitleInput').value.trim() || '桌面便签',
+        FilterMode: $('noteFilterInput').value || 'all',
+        Theme: $('noteThemeInput').value || 'cream',
+        Content: $('noteContentInput').value,
+      };
+      if (id) {
+        const hit = state.data.Notes.find((n) => n.Id === id);
+        if (hit) Object.assign(hit, payload);
+      } else {
+        state.data.Notes.push({
+          Id: uuid(),
+          ...payload,
+          ShowScratchpad: true,
+          Opacity: 0.96,
+          GlassTransparency: 0.12,
+          FontSize: 14,
+          Left: 120,
+          Top: 120,
+          Width: 320,
+          Height: 420,
+          PinMode: 'Normal',
+          Locked: false,
+          Collapsed: false,
+          Visible: true,
+        });
+      }
+      await closeTopLayer($('noteDialog'));
+      await pushMergeToCloud(id ? '便签已更新' : '新便签已保存');
+    });
+
+    $('noteDeleteBtn').addEventListener('click', async () => {
+      const id = $('noteEditId').value;
+      if (!id) return;
+      state.data.Notes = state.data.Notes.filter((n) => n.Id !== id);
+      if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+      await closeTopLayer($('noteDialog'));
+      await pushMergeToCloud('便签已删除');
+    });
+
+    /* AI 配置弹窗 */
+    $('aiPresetSelect').addEventListener('change', () => {
+      const preset = AI_PRESETS[$('aiPresetSelect').value];
+      if (preset && preset.baseUrl) $('aiBaseUrlInput').value = preset.baseUrl;
+      if (preset && preset.model) $('aiModelInput').value = preset.model;
+    });
+
+    $('aiTestConnBtn').addEventListener('click', async () => {
+      const box = $('aiConfigTestResult');
+      box.textContent = '正在测试 AI 连通性…';
+      box.className = 'ws-status';
+      try {
+        const resp = await apiJson('/api/ai/test', {
+          method: 'POST',
+          body: JSON.stringify({
+            baseUrl: $('aiBaseUrlInput').value.trim(),
+            model: $('aiModelInput').value.trim(),
+            apiKey: $('aiApiKeyInput').value.trim() || undefined,
+          }),
+        });
+        box.textContent = `连接成功 (${resp.model}, ${resp.latencyMs}ms): ${resp.reply}`;
+        box.className = 'ws-status ok';
+      } catch (e) {
+        box.textContent = e.message;
+        box.className = 'ws-status err';
+      }
+    });
+
+    $('aiConfigForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const nextCfg = {
+        ...(state.aiConfig || {}),
+        AiProviderPreset: $('aiPresetSelect').value,
+        AiBaseUrl: $('aiBaseUrlInput').value.trim(),
+        AiModel: $('aiModelInput').value.trim(),
+        AiApiKey: $('aiApiKeyInput').value.trim() ? $('aiApiKeyInput').value.trim() : '__KEEP_EXISTING_KEY__',
+      };
+      try {
+        const resp = await apiJson('/api/sync/config', {
+          method: 'PUT',
+          body: JSON.stringify({ config: nextCfg }),
+        });
+        state.configVersion = Number(resp.configVersion || state.configVersion + 1);
+        state.hasApiKey = Boolean(resp.hasApiKey);
+        state.maskedApiKey = resp.maskedApiKey || '';
+        state.aiConfig = { ...nextCfg, AiApiKey: '' };
+        await closeTopLayer($('aiConfigDialog'));
+        showToast('云端 AI 配置已加密保存', 'ok');
+      } catch (e) {
+        showToast(e.message, 'err');
+      }
+    });
+
+    /* AI 对话提取 + Ctrl+V 粘贴截图 */
+    $('aiExtractFileInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files?.[0];
+      ev.target.value = '';
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        state.extractImageBase64 = dataUrl;
+        state.extractMimeType = 'image/jpeg';
+        $('aiImagePreview').src = dataUrl;
+        $('aiImagePreviewWrap').classList.remove('hidden');
+        $('aiClearImageBtn').classList.remove('hidden');
+        $('aiImageMeta').textContent = `已选择图片：${file.name}`;
+      } catch (e) {
+        showToast(e.message, 'err');
+      }
+    });
+
+    $('aiClearImageBtn').addEventListener('click', () => {
+      state.extractImageBase64 = '';
+      $('aiImagePreview').removeAttribute('src');
+      $('aiImagePreviewWrap').classList.add('hidden');
+      $('aiClearImageBtn').classList.add('hidden');
+      $('aiImageMeta').textContent = '未附加图片（可用纯文本或视觉模型截图识别）';
+    });
+
+    document.addEventListener('paste', async (ev) => {
+      const items = ev.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          if ($('taskDialog').open) {
+            try {
+              const fname = await uploadCompressedAttachment(file);
+              state.pendingAttachments.push(fname);
+              renderPendingAttachChips();
+              showToast('已粘贴截图作为任务附件', 'ok');
+            } catch (e) {
+              showToast(e.message, 'err');
+            }
+          } else if (state.activeTab === 'extract') {
+            try {
+              const dataUrl = await compressImageToDataUrl(file);
+              state.extractImageBase64 = dataUrl;
+              $('aiImagePreview').src = dataUrl;
+              $('aiImagePreviewWrap').classList.remove('hidden');
+              $('aiClearImageBtn').classList.remove('hidden');
+              $('aiImageMeta').textContent = '已粘贴剪贴板截图';
+            } catch (e) {
+              showToast(e.message, 'err');
+            }
+          }
+          break;
+        }
+      }
+    });
+
+    $('aiRunExtractBtn').addEventListener('click', async () => {
+      if (!state.hasApiKey) {
+        showToast('请先配置云端 AI API Key', 'err');
+        openAiConfigDialog();
+        return;
+      }
+      const text = $('aiExtractText').value.trim();
+      if (!text && !state.extractImageBase64) {
+        showToast('请输入文字描述或粘贴截图', 'err');
+        return;
+      }
+      const btn = $('aiRunExtractBtn');
+      btn.disabled = true;
+      btn.textContent = '正在分析识别…';
+      try {
+        const resp = await apiJson('/api/ai/extract', {
+          method: 'POST',
+          body: JSON.stringify({
+            text,
+            imageBase64: state.extractImageBase64 || undefined,
+            mimeType: state.extractMimeType,
+            nowIso: new Date().toISOString(),
+          }),
+        });
+        $('aiExtractReply').textContent = resp.reply || '解析完成';
+        state.extractCandidates = Array.isArray(resp.tasks) ? resp.tasks : [];
+        renderExtractCandidates();
+      } catch (e) {
+        showToast(e.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ 开始识别与提取';
+      }
+    });
+
+    $('aiImportAllBtn').addEventListener('click', async () => {
+      if (!state.extractCandidates.length) return;
+      state.extractCandidates.forEach((item) => {
+        state.data.Tasks.unshift({
+          Id: uuid(),
+          Title: item.title,
+          Notes: item.notes || '',
+          DeadlineIso: item.deadlineIso || '',
+          RemindAtIso: '',
+          Reminded: false,
+          Quadrant: item.quadrant || 2,
+          AiScore: 75,
+          AiReason: item.aiReason || 'AI 提取',
+          Completed: false,
+          CompletedAtIso: '',
+          CreatedAtIso: nowIsoLocal(),
+          NoteId: '',
+          AttachmentFiles: [],
+        });
+      });
+      const count = state.extractCandidates.length;
+      state.extractCandidates = [];
+      renderExtractCandidates();
+      await pushMergeToCloud(`已批量导入 ${count} 条 AI 识别日程`);
+    });
+  }
+
+  async function init() {
+    initThemeControls();
+    setupDialogs();
+    bindEvents();
+
+    try {
+      const me = await apiJson('/api/auth/me', { method: 'GET' });
+      if (me && me.user) {
+        showAuthenticatedUi(me.user);
+        await pullAllCloudState(false);
+        return;
+      }
+    } catch {
+      // unauthenticated
+    }
+    showUnauthenticatedUi();
+  }
+
+  init();
+})();

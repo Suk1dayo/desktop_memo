@@ -125,6 +125,10 @@ namespace DesktopMemo
                 {
                     throw new Exception("Desktop shortcut checkbox must be checked by default");
                 }
+                if (string.IsNullOrWhiteSpace(inst.DisplayedVersionTag) || inst.DisplayedVersionTag != AppMeta.VersionTag)
+                {
+                    throw new Exception("Installer must display current AppMeta.VersionTag");
+                }
                 var uninst = new UninstallWindow();
                 if (uninst.WindowStyle != WindowStyle.None)
                 {
@@ -314,6 +318,7 @@ namespace DesktopMemo
         private string _installedExePath = "";
 
         public bool DefaultDesktopShortcutChecked { get { return _desktopShortcutBox != null && _desktopShortcutBox.IsChecked == true; } }
+        public string DisplayedVersionTag { get { return AppMeta.VersionTag; } }
 
         public InstallerWindow()
         {
@@ -382,20 +387,20 @@ namespace DesktopMemo
             });
             brand.Children.Add(new Border
             {
-                Background = _pal.HoverBg,
-                BorderBrush = _pal.Border,
+                Background = ThemeService.BrushFromHex("#FDEEE7"),
+                BorderBrush = ThemeService.BrushFromHex("#E8B8A4"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(7, 1, 7, 1),
+                Padding = new Thickness(8, 2, 8, 2),
                 Margin = new Thickness(9, 1, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = AppMeta.VersionTag + " 安装向导",
+                    Text = "当前版本 " + AppMeta.VersionTag,
                     FontFamily = ThemeService.AppFontFamily,
                     FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold,
-                    Foreground = _pal.TextSecondary
+                    Foreground = ThemeService.BrushFromHex("#A44526")
                 }
             });
             DockPanel.SetDock(brand, Dock.Left);
@@ -434,6 +439,41 @@ namespace DesktopMemo
             string defaultData = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "DesktopMemo", "data");
+
+            var versionBanner = new Border
+            {
+                Background = ThemeService.BrushFromHex("#FDEEE7"),
+                BorderBrush = ThemeService.BrushFromHex("#E8B8A4"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14, 10, 14, 10),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            var versionDock = new DockPanel();
+            var versionLeft = new TextBlock
+            {
+                Text = "📦 当前安装版本：DesktopMemo " + AppMeta.VersionTag + " (" + AppMeta.Version + ")",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 13,
+                FontWeight = FontWeights.Bold,
+                Foreground = ThemeService.BrushFromHex("#8F3B1F"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(versionLeft, Dock.Left);
+            versionDock.Children.Add(versionLeft);
+            var versionRight = new TextBlock
+            {
+                Text = "内置云端服务 · 覆盖安装不丢数据",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 11.5,
+                Foreground = ThemeService.BrushFromHex("#A44526"),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(versionRight, Dock.Right);
+            versionDock.Children.Add(versionRight);
+            versionBanner.Child = versionDock;
+            _pageConfig.Children.Add(versionBanner);
 
             // Card 1: Install path & Data path
             var pathCard = CreateCard("📁 安装位置与配置存储路径");
@@ -539,7 +579,7 @@ namespace DesktopMemo
                 VerticalAlignment = VerticalAlignment.Center
             });
 
-            var installBtn = GlassControlStyles.CreateGlassButton("立即安装 →",
+            var installBtn = GlassControlStyles.CreateGlassButton("立即安装 " + AppMeta.VersionTag + " →",
                 _pal.AccentBg, _pal.AccentFg, null, 14, new Thickness(22, 8, 22, 8), 9);
             installBtn.FontWeight = FontWeights.SemiBold;
             installBtn.HorizontalAlignment = HorizontalAlignment.Right;
@@ -806,8 +846,8 @@ namespace DesktopMemo
 
                 _progressBar.Value = 100;
                 _doneSummaryText.Text = string.Format(
-                    "• 软件安装目录：{0}\r\n• 配置与数据目录：{1}\r\n• 桌面快捷方式：{2}",
-                    installDir, dataDir, shortcutResult);
+                    "• 当前安装版本：DesktopMemo {0} ({1})\r\n• 软件安装目录：{2}\r\n• 配置与数据目录：{3}\r\n• 桌面快捷方式：{4}",
+                    AppMeta.VersionTag, AppMeta.Version, installDir, dataDir, shortcutResult);
 
                 _pageProgress.Visibility = Visibility.Collapsed;
                 _pageDone.Visibility = Visibility.Visible;

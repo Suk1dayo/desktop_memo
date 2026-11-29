@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+    } catch {}
+  </script>
+  <title>远程管理后台 · DesktopMemo</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="scroll-progress" aria-hidden="true"></div>
+    <div class="container header-inner">
+      <a class="brand-link" href="/" aria-label="DesktopMemo 首页">
+        <img class="brand-logo" src="/logo.png" alt="DesktopMemo" width="34" height="34">
+        <span class="brand-text"><strong id="headerSiteName">DesktopMemo</strong></span>
+      </a>
+      <div class="header-right">
+        <nav class="site-nav" aria-label="后台导航">
+          <a href="/">返回官网首页</a>
+          <a href="/app">在线工作台</a>
+          <a href="/download">客户端下载</a>
+          <a href="/admin" aria-current="page">远程管理后台</a>
+        </nav>
+        <div class="header-actions">
+          <span id="adminUserBadge" class="user-chip-name hidden"></span>
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="adminLockBtn">锁定后台</button>
+          <button type="button" class="btn btn-ghost btn-sm hidden" id="adminLogoutBtn">退出账号</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container admin-main">
+    <div id="adminBannerAlert" class="dialog-alert hidden" role="status"></div>
+
+    <!-- State 1: Login -->
+    <section id="adminLoginView" class="card admin-auth-card hidden">
+      <h1>管理员登录</h1>
+      <p class="muted-note">请先使用管理员账号邮箱与密码登录。</p>
+      <form id="adminLoginForm" novalidate>
+        <div class="field">
+          <label for="adminLoginEmail">管理员邮箱</label>
+          <input id="adminLoginEmail" type="email" autocomplete="username" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="adminLoginPw">登录密码</label>
+          <div class="password-wrap">
+            <input id="adminLoginPw" type="password" autocomplete="current-password" required>
+            <button type="button" class="btn-toggle-pw" data-toggle-target="adminLoginPw" aria-pressed="false">显示</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <a href="/" class="btn btn-ghost">返回普通首页</a>
+          <button type="submit" class="btn btn-primary">登录并继续</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- State 2: Signed in as regular user -->
+    <section id="adminDeniedView" class="card admin-auth-card hidden">
+      <h1>无管理后台访问权限</h1>
+      <p class="muted-note">当前账号不在 <code>site_profile.json</code> 的 <code>admin.emails</code> 管理员列表中。</p>
+      <div class="form-actions">
+        <a href="/" class="btn btn-primary">返回个人中心</a>
+      </div>
+    </section>
+
+    <!-- State 3: Second-factor admin elevation -->
+    <section id="adminElevateView" class="card admin-auth-card hidden">
+      <h1>二级安全验证</h1>
+      <p class="muted-note">已识别管理员账号。为保护版本发布与站点配置安全，请再次校验密码以解锁管理会话（SameSite=Strict + CSRF 保护）。</p>
+      <form id="adminElevateForm" novalidate>
+        <div class="field">
+          <label for="elevatePassword">再次输入登录密码</label>
+          <div class="password-wrap">
+            <input id="elevatePassword" type="password" autocomplete="current-password" required autofocus>
+            <button type="button" class="btn-toggle-pw" data-toggle-target="elevatePassword" aria-pressed="false">显示</button>
+          </div>
+        </div>
+        <div class="field hidden" id="elevateOtpField">
+          <label for="elevateOtpCode">管理员邮箱验证码</label>
+          <div class="code-row">
+            <input id="elevateOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="6 位数字">
+            <button type="button" class="btn btn-secondary" id="sendAdminOtpBtn">发送验证码</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <a href="/" class="btn btn-ghost">先看普通页面</a>
+          <button type="submit" class="btn btn-primary">解锁管理控制台</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- State 4: Unlocked Admin Console -->
+    <section id="adminConsoleView" class="hidden">
+      <div class="section-head split">
+        <div>
+          <h1>DesktopMemo 远程管理后台</h1>
+          <p id="adminStatsSummary" class="muted-note">正在读取运行统计...</p>
+        </div>
+        <div class="theme-segmented compact" role="radiogroup" aria-label="界面色彩主题">
+          <button type="button" role="radio" class="theme-pill" data-theme-option="light dark" aria-checked="true">跟随系统</button>
+          <button type="button" role="radio" class="theme-pill" data-theme-option="light" aria-checked="false">浅色</button>
+          <button type="button" role="radio" class="theme-pill" data-theme-option="dark" aria-checked="false">深色</button>
+        </div>
+      </div>
+
+      <div class="admin-grid">
+        <!-- Upload New Release -->
+        <form id="adminUploadForm" class="card" novalidate>
+          <h3>上传新版本安装包与更新日志</h3>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="relPlatform">目标平台</label>
+              <select id="relPlatform" class="brand-select">
+                <button><selectedcontent></selectedcontent></button>
+                <option value="windows_setup">Windows 安装包 (windows_setup)</option>
+                <option value="windows_portable">Windows 绿色版 (windows_portable)</option>
+                <option value="android">Android APK (android)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="relVersion">版本号（例如 V3beta1 或 3.0.0）</label>
+              <input id="relVersion" type="text" required placeholder="V3beta1">
+            </div>
+          </div>
+          <div class="field">
+            <label for="relFile">选择安装包文件（最大 100MB）</label>
+            <input id="relFile" type="file" required accept=".exe,.apk,.zip,.msi">
+          </div>
+          <div class="field">
+            <label for="relChangelog">更新日志 (Changelog，客户端检测到新版本时会弹窗展示)</label>
+            <textarea id="relChangelog" rows="4" required placeholder="1. 新增云端账号同步与配置加密托管&#10;2. 支持自动检测新版本并提示更新"></textarea>
+          </div>
+          <label class="checkbox-label">
+            <input id="relMandatory" type="checkbox">
+            <span>标记为推荐/重要更新</span>
+          </label>
+          <div class="form-actions">
+            <span id="relUploadFeedback" class="feedback-inline" role="status"></span>
+            <button type="submit" class="btn btn-primary" id="relUploadBtn">上传并立即设为最新版</button>
+          </div>
+        </form>
+
+        <!-- Edit site_profile.json -->
+        <form id="adminProfileForm" class="card" novalidate>
+          <h3>站点、备案与邮件配置（直写 <code>site_profile.json</code>）</h3>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="profSiteName">网站名称</label>
+              <input id="profSiteName" type="text" required>
+            </div>
+            <div class="field">
+              <label for="profOwnerName">备案主体名称</label>
+              <input id="profOwnerName" type="text" required>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="profIcpNumber">ICP 备案号</label>
+              <input id="profIcpNumber" type="text" placeholder="京ICP备XXXXXXXX号-1">
+            </div>
+            <div class="field">
+              <label for="profContactEmail">联系邮箱</label>
+              <input id="profContactEmail" type="email">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="profPublicUrl">公网域名 URL</label>
+              <input id="profPublicUrl" type="url" placeholder="https://example.com">
+            </div>
+            <div class="field">
+              <label for="profAdminEmails">管理员邮箱（逗号分隔）</label>
+              <input id="profAdminEmails" type="text">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <label class="checkbox-label">
+              <input id="profReviewMode" type="checkbox">
+              <span>开启备案核验模式（隐藏注册登录）</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="profSampleIcp" type="checkbox">
+              <span>显示「备案样例」标记</span>
+            </label>
+          </div>
+          <div class="form-row-2" style="margin-top:12px;">
+            <div class="field">
+              <label for="profSmtpHost">SMTP 服务器</label>
+              <input id="profSmtpHost" type="text" placeholder="smtp.qq.com">
+            </div>
+            <div class="field">
+              <label for="profSmtpUser">SMTP 发信邮箱</label>
+              <input id="profSmtpUser" type="email">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="profSmtpPass">SMTP 授权码（留空不改）</label>
+              <input id="profSmtpPass" type="password" autocomplete="off" placeholder="留空表示保持原有授权码">
+            </div>
+            <div class="field checkbox-field">
+              <label class="checkbox-label">
+                <input id="profSmtpEnabled" type="checkbox">
+                <span>启用真实 SMTP 发信</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <span id="profSaveFeedback" class="feedback-inline" role="status"></span>
+            <button type="submit" class="btn btn-primary">保存到 site_profile.json</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="admin-grid" style="margin-top:18px;">
+        <div class="card">
+          <h3>已发布版本记录</h3>
+          <div id="adminReleasesList" class="admin-list"></div>
+        </div>
+        <div class="card">
+          <h3>安全审计日志</h3>
+          <div id="adminAuditList" class="admin-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

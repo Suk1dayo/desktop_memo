@@ -20,7 +20,6 @@ struct ProfileView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openURL) private var openURL
 
-    @State private var serverUrlDraft: String = ""
     @State private var aiPreset: String = "deepseek"
     @State private var aiBaseUrl: String = ""
     @State private var aiModel: String = ""
@@ -39,7 +38,6 @@ struct ProfileView: View {
             Form {
                 accountSection
                 themeSection
-                serverSection
                 aiSection
                 securitySection
             }
@@ -130,6 +128,15 @@ struct ProfileView: View {
                 }
             }
             .disabled(store.syncing)
+
+            if let workspaceUrl = URL(string: store.serverUrl + "/app"),
+               store.serverUrl.lowercased().hasPrefix("http") {
+                Button {
+                    openURL(workspaceUrl)
+                } label: {
+                    Label("在浏览器中打开网页工作台", systemImage: "safari")
+                }
+            }
         }
     }
 
@@ -144,34 +151,6 @@ struct ProfileView: View {
                 }
             }
             .pickerStyle(.segmented)
-        }
-    }
-
-    private var serverSection: some View {
-        Section("服务器连接") {
-            TextField("服务器地址", text: $serverUrlDraft)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-
-            Button("保存服务器地址并同步") {
-                _Concurrency.Task {
-                    do {
-                        try await store.saveServerUrlAndSync(serverUrlDraft)
-                    } catch {
-                        store.showToast(error.localizedDescription, isError: true)
-                    }
-                }
-            }
-
-            if let workspaceUrl = URL(string: store.serverUrl + "/app"),
-               store.serverUrl.lowercased().hasPrefix("http") {
-                Button {
-                    openURL(workspaceUrl)
-                } label: {
-                    Label("在浏览器中打开网页工作台", systemImage: "safari")
-                }
-            }
         }
     }
 
@@ -254,12 +233,11 @@ struct ProfileView: View {
         } header: {
             Text("安全与账号")
         } footer: {
-            Text("DesktopMemo v3.0 · Native SwiftUI for iPhone & iPad")
+            Text("DesktopMemo V3beta1 · Native SwiftUI for iPhone & iPad")
         }
     }
 
     private func syncDraftsFromStore() {
-        serverUrlDraft = store.serverUrl
         let rawPreset = store.aiConfig.AiProviderPreset
         if aiPresets.contains(where: { $0.id == rawPreset }) {
             aiPreset = rawPreset

@@ -8,8 +8,14 @@ struct CachedSnapshot: Codable {
 }
 
 enum LocalCache {
-    private static let serverUrlKey = "dm_server_url_v3"
-    static let defaultServerPlaceholder = "https://your-server.example.com"
+    static let builtInServerUrl: String = {
+        if let raw = Bundle.main.object(forInfoDictionaryKey: "DMServerURL") as? String {
+            let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if !clean.isEmpty { return clean }
+        }
+        return "http://62.234.140.206"
+    }()
 
     private static var cacheFileUrl: URL? {
         guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
@@ -21,14 +27,7 @@ enum LocalCache {
     }
 
     static func loadServerUrl() -> String {
-        let saved = UserDefaults.standard.string(forKey: serverUrlKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return saved.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    }
-
-    static func saveServerUrl(_ url: String) {
-        let clean = url.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        UserDefaults.standard.set(clean, forKey: serverUrlKey)
+        builtInServerUrl
     }
 
     static func loadSnapshot() -> CachedSnapshot? {

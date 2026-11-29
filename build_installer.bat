@@ -7,7 +7,7 @@ if not exist "%CSC%" (
     exit /b 1
 )
 
-call "%~dp0build.bat"
+call "%~dp0build.bat" "%~1"
 if errorlevel 1 (
     echo [FAILED] Core binaries build failed.
     exit /b 1
@@ -48,7 +48,7 @@ echo Compiling DesktopMemoSetup.exe ...
   /r:"%REF_ROOT%\System.IO.Compression.dll" ^
   /r:"%REF_ROOT%\System.IO.Compression.FileSystem.dll" ^
   /out:"%~dp0DesktopMemoSetup.exe" ^
-  "%~dp0installer_src\InstallerProgram.cs" "%~dp0src\Models.cs" "%~dp0src\ThemeService.cs" "%~dp0src\GlassControlStyles.cs" "%~dp0src\SpringAnimationHelper.cs" "%~dp0src\Win32Native.cs"
+  "%~dp0installer_src\InstallerProgram.cs" "%~dp0src\BuildConfig.cs" "%~dp0src\Models.cs" "%~dp0src\ThemeService.cs" "%~dp0src\GlassControlStyles.cs" "%~dp0src\SpringAnimationHelper.cs" "%~dp0src\Win32Native.cs"
 set "COMPILE_ERR=%errorlevel%"
 rmdir /s /q "%OBJ_DIR%"
 if not "%COMPILE_ERR%"=="0" (

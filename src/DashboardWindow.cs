@@ -36,6 +36,7 @@ namespace DesktopMemo
 
         private Border _outerCard;
         private Border _headerBar;
+        private Button _headerAccountBtn;
         private TextBlock _headerTitleText;
         private Border _headerVersionBadge;
         private TextBlock _headerVersionText;
@@ -151,6 +152,14 @@ namespace DesktopMemo
         private TextBox _remoteUrlBox;
         private TextBox _remotePassBox;
         private TextBlock _syncStatusText;
+
+        private TextBox _cloudEmailBox;
+        private PasswordBox _cloudPasswordBox;
+        private StackPanel _cloudLoginRow;
+        private StackPanel _cloudLoggedInPanel;
+        private TextBlock _cloudAccountInfoText;
+        private CheckBox _autoCheckUpdatesBox;
+        private TextBlock _cloudStatusText;
 
         public DashboardWindow(TrayAndAppController controller)
         {
@@ -331,6 +340,28 @@ namespace DesktopMemo
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var titleStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _headerAccountBtn = GlassControlStyles.CreateGlassButton(
+                "👤 登录云端",
+                ThemeService.BrushFromHex("#C96442"),
+                Brushes.White,
+                null,
+                12,
+                new Thickness(10, 4, 10, 4),
+                8);
+            _headerAccountBtn.Margin = new Thickness(0, 0, 10, 0);
+            _headerAccountBtn.VerticalAlignment = VerticalAlignment.Center;
+            _headerAccountBtn.Click += delegate
+            {
+                var dlg = new CloudAccountDialog(_controller, delegate
+                {
+                    UpdateHeaderButtons();
+                    LoadSettingsInputs();
+                });
+                dlg.Owner = this;
+                dlg.ShowDialog();
+            };
+            titleStack.Children.Add(_headerAccountBtn);
+
             _headerTitleText = new TextBlock
             {
                 Text = "桌面备忘录",
@@ -1513,6 +1544,151 @@ namespace DesktopMemo
 
             stack.Children.Add(sysCard);
 
+            // Section 4.5: Cloud Account & Software Updates (V3beta1)
+            var cloudCard = CreateSettingsCard("☁ 云端账号同步与版本更新 (" + AppMeta.VersionTag + ")");
+            var cloudStack = (StackPanel)cloudCard.Child;
+
+            _cloudLoginRow = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var loginFields = new Grid();
+            loginFields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
+            loginFields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _cloudEmailBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 3, 0, 6) };
+            AddSettingRow(loginFields, "账号邮箱：", _cloudEmailBox);
+            _cloudPasswordBox = new PasswordBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 3, 0, 8) };
+            AddSettingRow(loginFields, "登录密码：", _cloudPasswordBox);
+            _cloudLoginRow.Children.Add(loginFields);
+
+            var loginBtnRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var cloudLoginBtn = GlassControlStyles.CreateGlassButton("登录云端账号并同步",
+                ThemeService.BrushFromHex("#C96442"), Brushes.White, null, 12, new Thickness(12, 5, 12, 5), 8);
+            cloudLoginBtn.Margin = new Thickness(0, 0, 8, 0);
+            cloudLoginBtn.Click += async delegate
+            {
+                _cloudStatusText.Text = "正在登录并同步...";
+                _cloudStatusText.Visibility = Visibility.Visible;
+                string msg = await _controller.CloudLoginAndSyncAsync(_controller.EffectiveCloudServerUrl, _cloudEmailBox.Text, _cloudPasswordBox.Password);
+                _cloudStatusText.Text = msg;
+                _cloudPasswordBox.Password = "";
+                LoadSettingsInputs();
+            };
+            var openSiteRegBtn = GlassControlStyles.CreateGlassButton("前往官网注册账号",
+                ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
+                12, new Thickness(12, 5, 12, 5), 8);
+            openSiteRegBtn.Click += delegate
+            {
+                string u = _controller.EffectiveCloudServerUrl;
+                if (string.IsNullOrEmpty(u))
+                {
+                    _cloudStatusText.Text = "⚠ 未配置内置云端服务器地址。";
+                    _cloudStatusText.Visibility = Visibility.Visible;
+                    return;
+                }
+                try { Process.Start(new ProcessStartInfo(u + "/?auth=register") { UseShellExecute = true }); } catch { }
+            };
+            loginBtnRow.Children.Add(cloudLoginBtn);
+            loginBtnRow.Children.Add(openSiteRegBtn);
+            _cloudLoginRow.Children.Add(loginBtnRow);
+            cloudStack.Children.Add(_cloudLoginRow);
+
+            _cloudLoggedInPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+            _cloudAccountInfoText = new TextBlock
+            {
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 6),
+                TextWrapping = TextWrapping.Wrap
+            };
+            _settingsLabels.Add(_cloudAccountInfoText);
+            _cloudLoggedInPanel.Children.Add(_cloudAccountInfoText);
+
+            var loggedBtns = new WrapPanel();
+            var cloudSyncNowBtn = GlassControlStyles.CreateGlassButton("立即双向同步",
+                ThemeService.BrushFromHex("#2563EB"), Brushes.White, null, 12, new Thickness(11, 5, 11, 5), 8);
+            cloudSyncNowBtn.Margin = new Thickness(0, 0, 8, 6);
+            cloudSyncNowBtn.Click += async delegate
+            {
+                _cloudStatusText.Text = "正在同步...";
+                _cloudStatusText.Visibility = Visibility.Visible;
+                _cloudStatusText.Text = await _controller.CloudSyncNowAsync(true);
+                LoadSettingsInputs();
+            };
+            var pullCfgBtn = GlassControlStyles.CreateGlassButton("拉取云端 AI/MIS 配置",
+                ThemeService.BrushFromHex("#EFF6FF"), ThemeService.BrushFromHex("#1D4ED8"), ThemeService.BrushFromHex("#BFDBFE"),
+                12, new Thickness(11, 5, 11, 5), 8);
+            pullCfgBtn.Margin = new Thickness(0, 0, 8, 6);
+            pullCfgBtn.Click += async delegate
+            {
+                _cloudStatusText.Text = "正在拉取云端配置...";
+                _cloudStatusText.Visibility = Visibility.Visible;
+                _cloudStatusText.Text = await _controller.CloudPullConfigAsync();
+                LoadSettingsInputs();
+            };
+            var pushCfgBtn = GlassControlStyles.CreateGlassButton("推送当前 AI 配置到云端",
+                ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
+                12, new Thickness(11, 5, 11, 5), 8);
+            pushCfgBtn.Margin = new Thickness(0, 0, 8, 6);
+            pushCfgBtn.Click += async delegate
+            {
+                _cloudStatusText.Text = "正在加密上传配置...";
+                _cloudStatusText.Visibility = Visibility.Visible;
+                _cloudStatusText.Text = await _controller.CloudPushConfigAsync();
+            };
+            var cloudLogoutBtn = GlassControlStyles.CreateGlassButton("退出云端登录(保留本地)",
+                ThemeService.BrushFromHex("#FEF2F2"), ThemeService.BrushFromHex("#B91C1C"), ThemeService.BrushFromHex("#FECACA"),
+                12, new Thickness(11, 5, 11, 5), 8);
+            cloudLogoutBtn.Margin = new Thickness(0, 0, 0, 6);
+            cloudLogoutBtn.Click += delegate
+            {
+                _controller.CloudLogout();
+                _cloudStatusText.Text = "已退出云端账号，当前切换为纯本地模式。";
+                _cloudStatusText.Visibility = Visibility.Visible;
+                LoadSettingsInputs();
+            };
+            loggedBtns.Children.Add(cloudSyncNowBtn);
+            loggedBtns.Children.Add(pullCfgBtn);
+            loggedBtns.Children.Add(pushCfgBtn);
+            loggedBtns.Children.Add(cloudLogoutBtn);
+            _cloudLoggedInPanel.Children.Add(loggedBtns);
+            cloudStack.Children.Add(_cloudLoggedInPanel);
+
+            var updateRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 2) };
+            _autoCheckUpdatesBox = new CheckBox
+            {
+                Content = "启动时自动检查服务端新版本",
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 14, 0)
+            };
+            _autoCheckUpdatesBox.Click += delegate
+            {
+                if (_suppressSettingEvents) return;
+                _controller.Config.AutoCheckUpdates = _autoCheckUpdatesBox.IsChecked == true;
+                _controller.ScheduleConfigSave();
+            };
+            var checkUpdateBtn = GlassControlStyles.CreateGlassButton("立即检查更新",
+                ThemeService.BrushFromHex("#F8FAFC"), ThemeService.BrushFromHex("#0F172A"), ThemeService.BrushFromHex("#CBD5E1"),
+                12, new Thickness(12, 5, 12, 5), 8);
+            checkUpdateBtn.Click += async delegate
+            {
+                _cloudStatusText.Text = "正在检查服务端版本...";
+                _cloudStatusText.Visibility = Visibility.Visible;
+                _cloudStatusText.Text = await _controller.CheckForUpdatesAndPromptAsync(true);
+            };
+            updateRow.Children.Add(_autoCheckUpdatesBox);
+            updateRow.Children.Add(checkUpdateBtn);
+            cloudStack.Children.Add(updateRow);
+
+            _cloudStatusText = new TextBlock
+            {
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 12,
+                Margin = new Thickness(0, 6, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+                Visibility = Visibility.Collapsed
+            };
+            cloudStack.Children.Add(_cloudStatusText);
+            stack.Children.Add(cloudCard);
+
             // Section 5: Web Server & Windows Server Sync
             var webCard = CreateSettingsCard("🌐 网页端与远程同步");
             var webStack = (StackPanel)webCard.Child;
@@ -2087,6 +2263,17 @@ namespace DesktopMemo
                 _remoteSyncBox.IsChecked = cfg.RemoteSyncEnabled;
                 _remoteUrlBox.Text = cfg.RemoteServerUrl ?? "";
                 _remotePassBox.Text = cfg.RemoteServerPassword ?? "";
+
+                if (_autoCheckUpdatesBox != null) _autoCheckUpdatesBox.IsChecked = cfg.AutoCheckUpdates;
+                bool hasCloudLogin = !string.IsNullOrWhiteSpace(cfg.CloudAuthToken) && !string.IsNullOrWhiteSpace(cfg.CloudUserEmail);
+                if (_cloudLoginRow != null) _cloudLoginRow.Visibility = hasCloudLogin ? Visibility.Collapsed : Visibility.Visible;
+                if (_cloudLoggedInPanel != null) _cloudLoggedInPanel.Visibility = hasCloudLogin ? Visibility.Visible : Visibility.Collapsed;
+                if (_cloudAccountInfoText != null && hasCloudLogin)
+                {
+                    string nick = string.IsNullOrWhiteSpace(cfg.CloudUserNickname) ? cfg.CloudUserEmail : cfg.CloudUserNickname;
+                    string lastSync = string.IsNullOrWhiteSpace(cfg.CloudLastSyncIso) ? "尚未同步" : cfg.CloudLastSyncIso;
+                    _cloudAccountInfoText.Text = string.Format("✓ 已登录：{0} ({1}) · 同步 v{2} · {3}", nick, cfg.CloudUserEmail, cfg.CloudSyncVersion, lastSync);
+                }
             }
             finally
             {
@@ -2177,6 +2364,7 @@ namespace DesktopMemo
 
             _pinBtn.Foreground = pal.TextPrimary;
             _lockBtn.Foreground = pal.TextPrimary;
+            UpdateHeaderButtons();
             _hideBtn.Foreground = pal.TextPrimary;
 
             // Floating Segmented Tab Dock
@@ -3857,6 +4045,36 @@ namespace DesktopMemo
             _pinBtn.ToolTip = "当前：" + Win32Native.GetPinModeLabel(cfg.PanelPinMode) + "（点击切换）";
             _lockBtn.Content = cfg.PanelLocked ? "🔒" : "🔓";
             _lockBtn.ToolTip = cfg.PanelLocked ? "主面板已锁定位置与大小（点击解锁）" : "未锁定主面板（点击锁定防止误拖）";
+
+            if (_headerAccountBtn != null)
+            {
+                ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
+                UiScaleMetrics scale = ThemeService.GetScaleMetrics(cfg.UiScale, cfg.PanelFontSize);
+                bool loggedIn = !string.IsNullOrWhiteSpace(cfg.CloudAuthToken) && !string.IsNullOrWhiteSpace(cfg.CloudUserEmail);
+                _headerAccountBtn.FontSize = Math.Max(11, scale.SmallFontSize + 0.5);
+                if (loggedIn)
+                {
+                    string nick = string.IsNullOrWhiteSpace(cfg.CloudUserNickname) ? cfg.CloudUserEmail : cfg.CloudUserNickname;
+                    if (nick.Length > 10) nick = nick.Substring(0, 10) + "…";
+                    _headerAccountBtn.Content = "☁ " + nick;
+                    _headerAccountBtn.Background = pal.SurfaceBg;
+                    _headerAccountBtn.Foreground = pal.TextPrimary;
+                    _headerAccountBtn.BorderBrush = pal.Border;
+                    _headerAccountBtn.BorderThickness = new Thickness(1);
+                    _headerAccountBtn.FontWeight = FontWeights.SemiBold;
+                    _headerAccountBtn.ToolTip = string.Format("已登录：{0} ({1})\n点击管理云端同步、配置或退出", cfg.CloudUserNickname ?? nick, cfg.CloudUserEmail);
+                }
+                else
+                {
+                    _headerAccountBtn.Content = "👤 登录云端";
+                    _headerAccountBtn.Background = pal.AccentBg;
+                    _headerAccountBtn.Foreground = pal.AccentFg;
+                    _headerAccountBtn.BorderBrush = null;
+                    _headerAccountBtn.BorderThickness = new Thickness(0);
+                    _headerAccountBtn.FontWeight = FontWeights.SemiBold;
+                    _headerAccountBtn.ToolTip = "点击登录云端账号，同步课表与 AI 配置（未登录纯本地保存）";
+                }
+            }
         }
 
         private static void UpdateModeButtonStyle(Button btn, bool active, ThemePalette pal, UiScaleMetrics scale)

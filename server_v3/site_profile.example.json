@@ -1,0 +1,60 @@
+{
+  "_说明": "只需修改此文件中的字段即可调整官网、备案、发信与管理员权限；密钥(JWT/AES)自动存放在 data/runtime_secrets.json，勿提交本文件真实密码。",
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8780,
+    "publicBaseUrl": "",
+    "trustProxy": true
+  },
+  "admin": {
+    "emails": [
+      "admin@example.com"
+    ],
+    "requirePasswordReauth": true,
+    "requireEmailOtp": false,
+    "adminSessionMinutes": 120
+  },
+  "filing": {
+    "reviewMode": false,
+    "siteName": "DesktopMemo 桌面便签",
+    "siteSubtitle": "轻量安静的桌面便签、四象限待办与高校课表助手",
+    "ownerName": "请在 site_profile.json 填写备案主体名称",
+    "contactEmail": "support@example.com",
+    "icpNumber": "京ICP备XXXXXXXX号-1",
+    "icpUrl": "https://beian.miit.gov.cn/",
+    "isSampleIcp": true,
+    "psbNumber": "",
+    "psbCode": "",
+    "psbUrl": "https://beian.mps.gov.cn/#/query/webSearch?code=",
+    "copyrightYear": "2026"
+  },
+  "smtp": {
+    "enabled": false,
+    "host": "smtp.qq.com",
+    "port": 465,
+    "secure": true,
+    "user": "",
+    "pass": "",
+    "fromName": "DesktopMemo 账号安全",
+    "fromEmail": ""
+  },
+  "releases": {
+    "latestVersion": "V3beta1",
+    "githubReleasesUrl": "https://github.com/Suk1dayo/desktop_memo/releases",
+    "releaseNotes": "V3beta1 新增云端账号登录、加密配置同步以及自动/手动版本更新检测。",
+    "publishedAt": "2026-11-28T21:00:00+08:00",
+    "fallbackDownloads": [
+      {
+        "platform": "windows_setup",
+        "label": "Windows 安装包 (推荐)",
+        "version": "2.11",
+        "fileName": "DesktopMemoSetup.exe",
+        "downloadUrl": "https://github.com/Suk1dayo/desktop_memo/releases/download/v2.11/DesktopMemoSetup.exe",
+        "sha256": "",
+        "fileSize": 389632,
+        "available": true,
+        "note": "支持 Windows 10 / 11，免登录直接下载安装。"
+      }
+    ]
+  }
+}

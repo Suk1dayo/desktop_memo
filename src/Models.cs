@@ -6,10 +6,10 @@ using System.Text.RegularExpressions;
 
 namespace DesktopMemo
 {
-    public static class AppMeta
+    public static partial class AppMeta
     {
-        public const string Version = "2.11";
-        public const string VersionTag = "v2.11";
+        public const string Version = "3.0-beta1";
+        public const string VersionTag = "V3beta1";
     }
 
     public class DeadlineDisplayInfo
@@ -1220,6 +1220,17 @@ namespace DesktopMemo
         public string RemoteServerUrl { get; set; }
         public string RemoteServerPassword { get; set; }
 
+        // v3.0 Cloud Account & Remote Update
+        public string CloudServerUrl { get; set; }
+        public string CloudUserEmail { get; set; }
+        public string CloudUserNickname { get; set; }
+        public string CloudAuthToken { get; set; }
+        public bool CloudSyncEnabled { get; set; }
+        public int CloudSyncVersion { get; set; }
+        public string CloudLastSyncIso { get; set; }
+        public bool AutoCheckUpdates { get; set; }
+        public string SkippedUpdateVersion { get; set; }
+
         public AppConfig()
         {
             DisplayMode = "both";
@@ -1267,6 +1278,16 @@ namespace DesktopMemo
             RemoteSyncEnabled = false;
             RemoteServerUrl = "";
             RemoteServerPassword = "";
+
+            CloudServerUrl = AppMeta.BuiltInCloudServerUrl;
+            CloudUserEmail = "";
+            CloudUserNickname = "";
+            CloudAuthToken = "";
+            CloudSyncEnabled = false;
+            CloudSyncVersion = 0;
+            CloudLastSyncIso = "";
+            AutoCheckUpdates = true;
+            SkippedUpdateVersion = "";
         }
     }
 

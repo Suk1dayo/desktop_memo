@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>DesktopMemo · 在线工作台</title>
+  <meta name="description" content="DesktopMemo 云端在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签与 AI 截图提取。">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/workspace.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dm_theme_v3') || 'system';
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        } else {
+          document.documentElement.removeAttribute('data-theme');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="wsBootMask" class="ws-boot-mask">
+    <div class="ws-boot-card">
+      <img src="/logo.png" alt="DesktopMemo" class="ws-logo">
+      <span>正在连接云端工作台…</span>
+    </div>
+  </div>
+
+  <!-- 未登录门禁 -->
+  <main id="wsAuthGate" class="ws-auth-gate hidden" aria-label="登录工作台">
+    <section class="ws-auth-card">
+      <div class="ws-auth-brand">
+        <img src="/logo.png" alt="DesktopMemo Logo" class="ws-logo">
+        <div>
+          <h1>DesktopMemo 在线工作台</h1>
+          <p class="ws-muted">四象限日程 · 课表视图 · 便签 · 云端 AI</p>
+        </div>
+      </div>
+
+      <form id="wsLoginForm" class="ws-form" novalidate>
+        <div class="ws-field">
+          <label for="wsLoginEmail">邮箱地址</label>
+          <input id="wsLoginEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+        </div>
+        <div class="ws-field">
+          <label for="wsLoginPassword">登录密码</label>
+          <input id="wsLoginPassword" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+        </div>
+        <div id="wsLoginMsg" class="ws-status hidden" role="status" aria-live="polite"></div>
+        <button type="submit" id="wsLoginSubmitBtn" class="btn btn-primary btn-block">登录并打开工作台</button>
+      </form>
+
+      <div class="ws-auth-links">
+        <a href="/#cloud">注册账号 / 忘记密码</a>
+        <a href="/download">下载桌面客户端</a>
+        <a href="/">返回官网首页</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- 工作台主界面 -->
+  <div id="wsApp" class="ws-shell hidden">
+    <aside class="ws-sidebar" aria-label="工作台导航">
+      <a href="/" class="ws-sidebar-brand">
+        <img src="/logo.png" alt="DesktopMemo" class="ws-logo-sm">
+        <div>
+          <strong>DesktopMemo</strong>
+          <small>Cloud Workspace</small>
+        </div>
+      </a>
+
+      <nav class="ws-nav" role="tablist" aria-label="功能视图">
+        <button type="button" class="ws-nav-item active" data-tab="quadrants" role="tab" aria-selected="true">
+          <span class="ws-nav-ico">⊞</span><span>四象限总览</span>
+        </button>
+        <button type="button" class="ws-nav-item" data-tab="schedule" role="tab" aria-selected="false">
+          <span class="ws-nav-ico">📅</span><span>日程与 DDL</span>
+        </button>
+        <button type="button" class="ws-nav-item" data-tab="timetable" role="tab" aria-selected="false">
+          <span class="ws-nav-ico">🗓</span><span>每周课表</span>
+        </button>
+        <button type="button" class="ws-nav-item" data-tab="notes" role="tab" aria-selected="false">
+          <span class="ws-nav-ico">📝</span><span>云端便签</span>
+        </button>
+        <button type="button" class="ws-nav-item" data-tab="extract" role="tab" aria-selected="false">
+          <span class="ws-nav-ico">✨</span><span>AI 对话提取</span>
+        </button>
+      </nav>
+
+      <div class="ws-sidebar-footer">
+        <div class="ws-user-box">
+          <div class="ws-user-name" id="wsUserName">—</div>
+          <div class="ws-user-email" id="wsUserEmail">—</div>
+        </div>
+        <div class="ws-sidebar-links">
+          <a href="/admin" id="wsAdminLink" class="btn btn-secondary btn-xs hidden">管理后台</a>
+          <a href="/download" class="btn btn-ghost btn-xs">下载客户端</a>
+          <button type="button" id="wsLogoutBtn" class="btn btn-ghost btn-xs">退出</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="ws-main">
+      <header class="ws-topbar">
+        <div class="ws-topbar-left">
+          <h2 id="wsPageTitle">四象限总览</h2>
+          <span id="wsSyncBadge" class="ws-badge">已同步</span>
+        </div>
+
+        <div class="ws-topbar-actions">
+          <div class="theme-segmented" role="group" aria-label="界面主题">
+            <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="true">跟随</button>
+            <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="false">浅色</button>
+            <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="false">深色</button>
+          </div>
+          <button type="button" id="wsSyncBtn" class="btn btn-secondary btn-sm">↻ 同步</button>
+          <button type="button" id="wsAiSortBtn" class="btn btn-secondary btn-sm">✨ AI 排序</button>
+          <button type="button" id="wsAiConfigBtn" class="btn btn-ghost btn-sm">⚙ AI 配置</button>
+          <button type="button" id="wsNewTaskBtn" class="btn btn-primary btn-sm">+ 新建日程</button>
+        </div>
+      </header>
+
+      <div id="wsToast" class="ws-toast hidden" role="status" aria-live="polite"></div>
+
+      <div id="wsUndoBanner" class="ws-undo-banner hidden" role="status">
+        <span id="wsUndoText">已删除</span>
+        <button type="button" id="wsUndoBtn" class="btn btn-secondary btn-xs">撤销</button>
+      </div>
+
+      <div class="ws-content">
+        <!-- 1. 四象限视图 -->
+        <section id="tab-quadrants" class="ws-view active">
+          <div class="ws-stats-strip" id="wsStatsStrip"></div>
+          <div class="ws-quad-grid" id="wsQuadGrid">
+            <article class="ws-quad-card" data-q="1">
+              <header class="ws-quad-head">
+                <div>
+                  <span class="ws-dot q1"></span>
+                  <strong>重要且紧急 · Q1</strong>
+                </div>
+                <span class="ws-count" id="qCount1">0</span>
+              </header>
+              <div class="ws-quad-list" id="qList1"></div>
+            </article>
+            <article class="ws-quad-card" data-q="2">
+              <header class="ws-quad-head">
+                <div>
+                  <span class="ws-dot q2"></span>
+                  <strong>重要不紧急 · Q2</strong>
+                </div>
+                <span class="ws-count" id="qCount2">0</span>
+              </header>
+              <div class="ws-quad-list" id="qList2"></div>
+            </article>
+            <article class="ws-quad-card" data-q="3">
+              <header class="ws-quad-head">
+                <div>
+                  <span class="ws-dot q3"></span>
+                  <strong>紧急不重要 · Q3</strong>
+                </div>
+                <span class="ws-count" id="qCount3">0</span>
+              </header>
+              <div class="ws-quad-list" id="qList3"></div>
+            </article>
+            <article class="ws-quad-card" data-q="4">
+              <header class="ws-quad-head">
+                <div>
+                  <span class="ws-dot q4"></span>
+                  <strong>不重要不紧急 · Q4</strong>
+                </div>
+                <span class="ws-count" id="qCount4">0</span>
+              </header>
+              <div class="ws-quad-list" id="qList4"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 2. 日程与 DDL -->
+        <section id="tab-schedule" class="ws-view hidden">
+          <div class="ws-toolbar">
+            <div class="ws-pills" id="scheduleFilterPills" role="group" aria-label="日程筛选">
+              <button type="button" class="ws-pill active" data-filter="active">待办日程</button>
+              <button type="button" class="ws-pill" data-filter="overdue">已超时</button>
+              <button type="button" class="ws-pill" data-filter="done">已完成</button>
+              <button type="button" class="ws-pill" data-filter="all">全部</button>
+            </div>
+            <input type="search" id="scheduleSearchInput" class="ws-search" placeholder="搜索标题、备注或理由…" aria-label="搜索日程">
+          </div>
+          <div id="wsScheduleList" class="ws-schedule-list"></div>
+        </section>
+
+        <!-- 3. 每周课表 -->
+        <section id="tab-timetable" class="ws-view hidden">
+          <div class="ws-toolbar">
+            <div class="ws-week-controls">
+              <button type="button" id="ttPrevWeekBtn" class="btn btn-secondary btn-xs">‹ 上一周</button>
+              <span id="ttWeekLabel" class="ws-week-label">第 1 周</span>
+              <button type="button" id="ttNextWeekBtn" class="btn btn-secondary btn-xs">下一周 ›</button>
+              <button type="button" id="ttCurrentWeekBtn" class="btn btn-ghost btn-xs">回到本周</button>
+              <span id="ttSemesterMeta" class="ws-muted-sm"></span>
+            </div>
+            <div class="ws-toolbar-right">
+              <button type="button" id="ttSemesterBtn" class="btn btn-secondary btn-sm">开学周设置</button>
+              <button type="button" id="ttNewCourseBtn" class="btn btn-primary btn-sm">+ 添加课程</button>
+            </div>
+          </div>
+          <div class="ws-timetable-wrap">
+            <div id="wsTimetableGrid" class="ws-timetable-grid"></div>
+          </div>
+        </section>
+
+        <!-- 4. 云端便签 -->
+        <section id="tab-notes" class="ws-view hidden">
+          <div class="ws-toolbar">
+            <span class="ws-muted-sm">与 Windows 桌面便签 &amp; 移动端双向同步，支持文本随手记与日程筛选模式</span>
+            <button type="button" id="wsNewNoteBtn" class="btn btn-primary btn-sm">+ 新建便签</button>
+          </div>
+          <div id="wsNotesGrid" class="ws-notes-grid"></div>
+        </section>
+
+        <!-- 5. AI 对话提取 -->
+        <section id="tab-extract" class="ws-view hidden">
+          <div class="ws-extract-layout">
+            <section class="ws-panel">
+              <div class="ws-panel-head">
+                <h3>发送通知文字或截图给 AI</h3>
+                <span class="ws-muted-sm">支持 Ctrl+V 直接粘贴截图</span>
+              </div>
+              <textarea id="aiExtractText" rows="6" placeholder="粘贴老师发的通知、会议邮件、任务文本或截图说明，例如：本周五晚上 22:00 前提交计算机网络实验报告，下周一上午 10 点去 B302 开组会…"></textarea>
+
+              <div class="ws-extract-upload">
+                <label class="btn btn-secondary btn-sm" for="aiExtractFileInput">选择截图 / 图片</label>
+                <input type="file" id="aiExtractFileInput" accept="image/*" class="hidden">
+                <button type="button" id="aiClearImageBtn" class="btn btn-ghost btn-xs hidden">移除图片</button>
+                <span id="aiImageMeta" class="ws-muted-sm">未附加图片（可用纯文本或视觉模型截图识别）</span>
+              </div>
+              <div id="aiImagePreviewWrap" class="ws-image-preview hidden">
+                <img id="aiImagePreview" alt="待识别截图预览">
+              </div>
+
+              <div class="ws-panel-foot">
+                <button type="button" id="aiRunExtractBtn" class="btn btn-primary">✨ 开始识别与提取</button>
+              </div>
+            </section>
+
+            <section class="ws-panel">
+              <div class="ws-panel-head">
+                <h3>AI 解析预览与一键入库</h3>
+                <button type="button" id="aiImportAllBtn" class="btn btn-secondary btn-sm hidden">全部添加到我的日程</button>
+              </div>
+              <div id="aiExtractReply" class="ws-ai-reply ws-muted-sm">识别完成后，建议与结构化待办会显示在这里。</div>
+              <div id="aiExtractCandidates" class="ws-candidates"></div>
+            </section>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 移动端底部 Tab 栏 -->
+    <nav class="ws-mobile-tabs" aria-label="移动端切换">
+      <button type="button" class="ws-mob-tab active" data-tab="quadrants">四象限</button>
+      <button type="button" class="ws-mob-tab" data-tab="schedule">日程</button>
+      <button type="button" class="ws-mob-tab" data-tab="timetable">课表</button>
+      <button type="button" class="ws-mob-tab" data-tab="notes">便签</button>
+      <button type="button" class="ws-mob-tab" data-tab="extract">AI提取</button>
+    </nav>
+  </div>
+
+  <!-- 新建/编辑任务弹窗 -->
+  <dialog id="taskDialog" closedby="any" aria-labelledby="taskDialogTitle">
+    <form id="taskForm" class="ws-dialog-box">
+      <header class="ws-dialog-head">
+        <h3 id="taskDialogTitle">新建日程</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="taskDialog" aria-label="关闭">✕</button>
+      </header>
+      <input type="hidden" id="taskEditId">
+      <div class="ws-field">
+        <label for="taskTitleInput">任务标题</label>
+        <input id="taskTitleInput" type="text" maxlength="120" required placeholder="例如：提交课程大作业 / 准备组会汇报">
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="taskQuadrantInput">四象限分类</label>
+          <select id="taskQuadrantInput">
+            <option value="1">Q1 · 重要且紧急</option>
+            <option value="2" selected>Q2 · 重要不紧急</option>
+            <option value="3">Q3 · 紧急不重要</option>
+            <option value="4">Q4 · 不重要不紧急</option>
+          </select>
+        </div>
+        <div class="ws-field">
+          <label for="taskDeadlineInput">截止时间 (DDL)</label>
+          <input id="taskDeadlineInput" type="datetime-local">
+        </div>
+      </div>
+      <div class="ws-field">
+        <label for="taskNotesInput">补充备注</label>
+        <textarea id="taskNotesInput" rows="3" maxlength="800" placeholder="可选：地点、链接或具体要求"></textarea>
+      </div>
+      <div class="ws-field">
+        <label>图片附件（支持粘贴或上传，自动同步桌面端）</label>
+        <div class="ws-attach-bar">
+          <label class="btn btn-secondary btn-xs" for="taskAttachFileInput">+ 上传图片</label>
+          <input type="file" id="taskAttachFileInput" accept="image/*" class="hidden">
+        </div>
+        <div id="taskAttachList" class="ws-attach-list"></div>
+      </div>
+      <footer class="ws-dialog-foot">
+        <button type="button" class="btn btn-ghost" data-close-dialog="taskDialog">取消</button>
+        <button type="submit" id="taskSaveBtn" class="btn btn-primary">保存并同步</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 课程编辑弹窗 -->
+  <dialog id="courseDialog" closedby="any" aria-labelledby="courseDialogTitle">
+    <form id="courseForm" class="ws-dialog-box">
+      <header class="ws-dialog-head">
+        <h3 id="courseDialogTitle">添加课程</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="courseDialog" aria-label="关闭">✕</button>
+      </header>
+      <input type="hidden" id="courseEditId">
+      <div class="ws-field">
+        <label for="courseNameInput">课程名称</label>
+        <input id="courseNameInput" type="text" maxlength="80" required placeholder="例如：操作系统原理">
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="courseTeacherInput">任课教师</label>
+          <input id="courseTeacherInput" type="text" maxlength="50" placeholder="可选">
+        </div>
+        <div class="ws-field">
+          <label for="courseLocationInput">上课地点</label>
+          <input id="courseLocationInput" type="text" maxlength="60" placeholder="例如：教三 201">
+        </div>
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="courseDayInput">星期</label>
+          <select id="courseDayInput">
+            <option value="1">周一</option>
+            <option value="2">周二</option>
+            <option value="3">周三</option>
+            <option value="4">周四</option>
+            <option value="5">周五</option>
+            <option value="6">周六</option>
+            <option value="7">周日</option>
+          </select>
+        </div>
+        <div class="ws-field">
+          <label for="courseWeekTypeInput">单双周</label>
+          <select id="courseWeekTypeInput">
+            <option value="all">每周</option>
+            <option value="odd">仅单周</option>
+            <option value="even">仅双周</option>
+          </select>
+        </div>
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="courseStartSecInput">开始节次</label>
+          <input id="courseStartSecInput" type="number" min="1" max="14" value="1" required>
+        </div>
+        <div class="ws-field">
+          <label for="courseEndSecInput">结束节次</label>
+          <input id="courseEndSecInput" type="number" min="1" max="14" value="2" required>
+        </div>
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="courseStartWeekInput">起始周</label>
+          <input id="courseStartWeekInput" type="number" min="1" max="30" value="1" required>
+        </div>
+        <div class="ws-field">
+          <label for="courseEndWeekInput">结束周</label>
+          <input id="courseEndWeekInput" type="number" min="1" max="30" value="16" required>
+        </div>
+      </div>
+      <div class="ws-field">
+        <label for="courseColorInput">卡片颜色</label>
+        <input id="courseColorInput" type="color" value="#C96442">
+      </div>
+      <footer class="ws-dialog-foot">
+        <button type="button" id="courseDeleteBtn" class="btn btn-danger hidden">删除课程</button>
+        <div class="ws-spacer"></div>
+        <button type="button" class="btn btn-ghost" data-close-dialog="courseDialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存课程</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 学期设置弹窗 -->
+  <dialog id="semesterDialog" closedby="any" aria-labelledby="semesterDialogTitle">
+    <form id="semesterForm" class="ws-dialog-box">
+      <header class="ws-dialog-head">
+        <h3 id="semesterDialogTitle">学期与课表设置</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="semesterDialog" aria-label="关闭">✕</button>
+      </header>
+      <div class="ws-field">
+        <label for="semNameInput">学期名称</label>
+        <input id="semNameInput" type="text" maxlength="60" placeholder="2026 春季学期">
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="semStartMondayInput">第 1 周周一日期</label>
+          <input id="semStartMondayInput" type="date">
+        </div>
+        <div class="ws-field">
+          <label for="semTotalWeeksInput">总周数</label>
+          <input id="semTotalWeeksInput" type="number" min="1" max="30" value="20">
+        </div>
+      </div>
+      <label class="ws-check">
+        <input id="semShowWeekendsInput" type="checkbox">
+        <span>在课表中显示周六、周日列</span>
+      </label>
+      <footer class="ws-dialog-foot">
+        <button type="button" class="btn btn-ghost" data-close-dialog="semesterDialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存设置</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 便签编辑弹窗 -->
+  <dialog id="noteDialog" closedby="any" aria-labelledby="noteDialogTitle">
+    <form id="noteForm" class="ws-dialog-box">
+      <header class="ws-dialog-head">
+        <h3 id="noteDialogTitle">编辑便签</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="noteDialog" aria-label="关闭">✕</button>
+      </header>
+      <input type="hidden" id="noteEditId">
+      <div class="ws-field">
+        <label for="noteTitleInput">便签标题</label>
+        <input id="noteTitleInput" type="text" maxlength="80" required placeholder="例如：本周重点 / 随手记">
+      </div>
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="noteFilterInput">显示模式</label>
+          <select id="noteFilterInput">
+            <option value="all">全部未完成任务</option>
+            <option value="timetable">今日课表模式</option>
+            <option value="q1">仅 Q1 重要且紧急</option>
+            <option value="q2">仅 Q2 重要不紧急</option>
+            <option value="q3">仅 Q3 紧急不重要</option>
+            <option value="q4">仅 Q4 不重要不紧急</option>
+            <option value="custom">纯文本便签</option>
+          </select>
+        </div>
+        <div class="ws-field">
+          <label for="noteThemeInput">桌面外观主题</label>
+          <select id="noteThemeInput">
+            <option value="cream">米白</option>
+            <option value="sky">晴蓝</option>
+            <option value="mint">薄荷</option>
+            <option value="rose">浅粉</option>
+            <option value="night">夜墨</option>
+          </select>
+        </div>
+      </div>
+      <div class="ws-field">
+        <label for="noteContentInput">随手记内容</label>
+        <textarea id="noteContentInput" rows="6" maxlength="4000" placeholder="记录灵感、备忘要点或会议纪要…"></textarea>
+      </div>
+      <footer class="ws-dialog-foot">
+        <button type="button" id="noteDeleteBtn" class="btn btn-danger hidden">删除便签</button>
+        <div class="ws-spacer"></div>
+        <button type="button" class="btn btn-ghost" data-close-dialog="noteDialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存便签</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 云端 AI 配置弹窗 -->
+  <dialog id="aiConfigDialog" closedby="any" aria-labelledby="aiConfigDialogTitle">
+    <form id="aiConfigForm" class="ws-dialog-box">
+      <header class="ws-dialog-head">
+        <h3 id="aiConfigDialogTitle">云端 AI 模型设置</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="aiConfigDialog" aria-label="关闭">✕</button>
+      </header>
+      <p class="ws-muted-sm">API Key 使用 AES-256-GCM 加密保存在您的云端配置中，网页端、桌面端与移动端共享同一份配置。</p>
+      <div class="ws-field">
+        <label for="aiPresetSelect">服务预设</label>
+        <select id="aiPresetSelect">
+          <option value="deepseek">DeepSeek (deepseek-chat)</option>
+          <option value="deepseek_reasoner">DeepSeek Reasoner</option>
+          <option value="openai">OpenAI (gpt-4o-mini)</option>
+          <option value="siliconflow">硅基流动 SiliconFlow</option>
+          <option value="qwen">通义千问 DashScope</option>
+          <option value="custom">自定义兼容 OpenAI 接口</option>
+        </select>
+      </div>
+      <div class="ws-field">
+        <label for="aiBaseUrlInput">Base URL</label>
+        <input id="aiBaseUrlInput" type="url" required placeholder="https://api.deepseek.com">
+      </div>
+      <div class="ws-field">
+        <label for="aiModelInput">模型名称</label>
+        <input id="aiModelInput" type="text" required placeholder="deepseek-chat">
+      </div>
+      <div class="ws-field">
+        <label for="aiApiKeyInput">API Key</label>
+        <input id="aiApiKeyInput" type="password" autocomplete="off" placeholder="留空则保持云端已加密保存的 Key">
+        <small id="aiKeyStateHint" class="ws-muted-sm"></small>
+      </div>
+      <div id="aiConfigTestResult" class="ws-status hidden" role="status"></div>
+      <footer class="ws-dialog-foot">
+        <button type="button" id="aiTestConnBtn" class="btn btn-secondary">测试连通性</button>
+        <div class="ws-spacer"></div>
+        <button type="button" class="btn btn-ghost" data-close-dialog="aiConfigDialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存云端配置</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 附件大图预览 -->
+  <dialog id="imgPreviewDialog" closedby="any" aria-label="附件预览">
+    <div class="ws-img-modal">
+      <button type="button" class="btn btn-secondary btn-sm ws-img-close" data-close-dialog="imgPreviewDialog">关闭预览</button>
+      <img id="imgPreviewFull" alt="任务附件大图">
+    </div>
+  </dialog>
+
+  <script src="/workspace.js"></script>
+</body>
+</html>

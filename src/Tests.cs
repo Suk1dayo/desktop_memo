@@ -29,6 +29,7 @@ namespace DesktopMemo
             RunTest("V250PathAttachmentsWeChatImportAndResize", TestV250Features);
             RunTest("DashboardSliderStyleStability", TestDashboardSliderStyleStability);
             RunTest("V21TimetableVoiceAndHotkeys", TestV21Features);
+            RunTest("V3Beta1CloudAndUpdate", TestV3Beta1CloudAndUpdate);
 
             string summary = string.Format("SUMMARY: passed={0}, failed={1}\r\n", _passed, _failed);
             _log.Append(summary);
@@ -308,8 +309,8 @@ namespace DesktopMemo
                 var undoToast = new UndoToastWindow("测试日程", "claude_warm");
 
                 AssertTrue(dash != null && sticky != null && dlg != null && chatDlg != null && toast != null && undoToast != null, "All WPF windows constructed");
-                AssertEqual("2.11", AppMeta.Version, "AppMeta.Version must be 2.11");
-                AssertEqual("v2.11", AppMeta.VersionTag, "AppMeta.VersionTag must be v2.11");
+                AssertEqual("3.0-beta1", AppMeta.Version, "AppMeta.Version must be 3.0-beta1");
+                AssertEqual("V3beta1", AppMeta.VersionTag, "AppMeta.VersionTag must be V3beta1");
                 AssertEqual(System.Windows.ResizeMode.CanResize, dash.ResizeMode, "Dashboard ResizeMode must be CanResize");
                 AssertEqual(System.Windows.ResizeMode.CanResize, sticky.ResizeMode, "Sticky ResizeMode must be CanResize");
                 AssertEqual(System.Windows.WindowStyle.None, dash.WindowStyle, "Dashboard WindowStyle must be None (no Win32 close button)");
@@ -855,6 +856,50 @@ namespace DesktopMemo
                 misDlg.Close();
                 stickyWin.Close();
                 dash.Close();
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void TestV3Beta1CloudAndUpdate()
+        {
+            AssertEqual("V3beta1", AppMeta.VersionTag, "AppMeta.VersionTag must be V3beta1");
+            AssertTrue(!string.IsNullOrWhiteSpace(AppMeta.BuiltInCloudServerUrl), "AppMeta.BuiltInCloudServerUrl must be populated");
+            AssertEqual("http://62.234.140.206", CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl), "BuiltInCloudServerUrl must default to http://62.234.140.206");
+            AssertEqual(true, CloudSyncService.HasVersionDifference("3.0.0", "V3beta1"), "3.0.0 differs from V3beta1");
+            AssertEqual(true, CloudSyncService.HasVersionDifference("V3beta2", "V3beta1"), "V3beta2 differs from V3beta1");
+            AssertEqual(false, CloudSyncService.HasVersionDifference("v3beta1", "V3beta1"), "Case-insensitive same beta version matches");
+            AssertTrue(CloudSyncService.CompareVersions("3.0.0", "V3beta1") > 0, "Stable 3.0.0 > V3beta1");
+            AssertTrue(CloudSyncService.CompareVersions("V3beta1", "2.11") > 0, "V3beta1 > 2.11");
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "DesktopMemo_V3Cfg_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                var storage = new StorageService(tempDir);
+                var cfg = new AppConfig
+                {
+                    CloudServerUrl = "https://memo.example.com",
+                    CloudUserEmail = "user@example.com",
+                    CloudUserNickname = "Tester",
+                    CloudSyncEnabled = true,
+                    CloudSyncVersion = 5,
+                    AutoCheckUpdates = true,
+                    SkippedUpdateVersion = "V3beta2"
+                };
+                storage.SaveConfig(cfg);
+                AppConfig loaded = storage.LoadConfig();
+                AssertEqual("https://memo.example.com", loaded.CloudServerUrl, "CloudServerUrl roundtrip");
+                AssertEqual("user@example.com", loaded.CloudUserEmail, "CloudUserEmail roundtrip");
+                AssertEqual(true, loaded.CloudSyncEnabled, "CloudSyncEnabled roundtrip");
+                AssertEqual(5, loaded.CloudSyncVersion, "CloudSyncVersion roundtrip");
+                AssertEqual("V3beta2", loaded.SkippedUpdateVersion, "SkippedUpdateVersion roundtrip");
+
+                var controller = new TrayAndAppController(storage);
+                var accDlg = new CloudAccountDialog(controller, null);
+                AssertTrue(accDlg != null, "CloudAccountDialog constructs cleanly");
+                accDlg.Close();
             }
             finally
             {

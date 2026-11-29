@@ -1,0 +1,15 @@
+# Replace example.com with your ICP-filed domain name.
+# Caddy automatically provisions and renews Let's Encrypt HTTPS certificates.
+
+example.com, www.example.com {
+    encode zstd gzip
+
+    request_body {
+        max_size 110MB
+    }
+
+    reverse_proxy 127.0.0.1:8780 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
