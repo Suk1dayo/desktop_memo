@@ -4,7 +4,12 @@
 
 ---
 
-## 第一步：通过 GitHub Actions 免费生成 `.ipa`
+## 第一步：获取 `.ipa` 安装包
+
+### 方式一：直接从 GitHub Releases 下载（推荐）
+直接前往仓库右侧 **Releases** 下载已打包好的 `DesktopMemo-iOS-unsigned.ipa`。
+
+### 方式二：通过 GitHub Actions 免费从源码编译 `.ipa`
 
 1. 将代码推送（push）到你的 GitHub 仓库（`.github/workflows/build-ios-ipa.yml` 已配置好触发规则，仓库根目录需包含 `.github/workflows/build-ios-ipa.yml` 与 `ios_swiftui/`）。
 2. 打开 GitHub 仓库网页 → 顶部 **Actions** → 左侧选择 **Build iOS Unsigned IPA (SwiftUI)**。
@@ -46,4 +51,4 @@
 
 - 苹果官方规定，**普通免费 Apple ID** 自签安装的应用证书有效期为 **7 天**，到期前用 Sideloadly 再点一次 Start（覆盖安装，**不会丢失登录状态与本地缓存**）或用 SideStore 刷新即可继续使用。
 - 单个免费 Apple ID 同时在设备上的有效自签 App 数量上限为 **3 个**。
-- 本客户端已开启 `NSAllowsArbitraryLoads`，同时支持 `https://` 域名与局域网/公网 `http://IP:端口` 直连你的 DesktopMemo v3 服务端。
+- 已内置官方云端服务，安装完成后只需使用邮箱和密码登录即可跨端同步，无需手动配置服务器地址。
