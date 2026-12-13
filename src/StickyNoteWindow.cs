@@ -27,6 +27,7 @@ namespace DesktopMemo
 
         public bool IsImeComposing { get { return _isImeComposing; } }
 
+        private Border _shadowBackdrop;
         private Border _outerCard;
         private Border _headerBar;
         private TextBox _titleEditBox;
@@ -74,6 +75,8 @@ namespace DesktopMemo
             Top = top;
             Width = width;
             Height = height;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
 
             BuildUi();
             ApplyThemeAndContent();
@@ -169,18 +172,28 @@ namespace DesktopMemo
 
         private void BuildUi()
         {
+            var shadow = new DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 15,
+                ShadowDepth = 2,
+                Opacity = 0.14
+            };
+            shadow.Freeze();
+
+            _shadowBackdrop = new Border
+            {
+                CornerRadius = new CornerRadius(13),
+                CacheMode = new BitmapCache { EnableClearType = false },
+                Effect = shadow,
+                IsHitTestVisible = false
+            };
+
             _outerCard = new Border
             {
                 Margin = new Thickness(0),
                 CornerRadius = new CornerRadius(13),
-                BorderThickness = new Thickness(1),
-                Effect = new DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 15,
-                    ShadowDepth = 2,
-                    Opacity = 0.14
-                }
+                BorderThickness = new Thickness(1)
             };
 
             var rootDock = new DockPanel();
@@ -398,14 +411,14 @@ namespace DesktopMemo
 
             rootDock.Children.Add(_bodyGrid);
             _outerCard.Child = rootDock;
-            Content = new Border
+            var rootHost = new Grid
             {
                 Margin = new Thickness(5),
-                Padding = new Thickness(3),
-                CornerRadius = new CornerRadius(15),
-                Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
-                Child = _outerCard
+                Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0))
             };
+            rootHost.Children.Add(_shadowBackdrop);
+            rootHost.Children.Add(_outerCard);
+            Content = rootHost;
         }
 
         private void AddQuickTaskFromNote()
@@ -471,6 +484,7 @@ namespace DesktopMemo
                 }
             }
 
+            if (_shadowBackdrop != null) _shadowBackdrop.Background = pal.CardBg;
             _outerCard.Background = pal.CardBg;
             _outerCard.BorderBrush = pal.Border;
             _headerBar.Background = pal.HeaderBg;

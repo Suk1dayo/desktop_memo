@@ -55,20 +55,59 @@ namespace DesktopMemo
 
     public static class SpringAnimationHelper
     {
+        private static bool _highRefreshInitialized = false;
+        private static int _targetFrameRate = 60;
+        private static readonly CubicEase _sharedCubicOut;
+        private static readonly ExponentialEase _sharedFluidOut;
+        private static readonly BackEase _sharedSpringOut;
+
+        static SpringAnimationHelper()
+        {
+            _sharedCubicOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+            _sharedCubicOut.Freeze();
+
+            _sharedFluidOut = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5.2 };
+            _sharedFluidOut.Freeze();
+
+            _sharedSpringOut = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.24 };
+            _sharedSpringOut.Freeze();
+        }
+
+        public static int TargetFrameRate
+        {
+            get { return _targetFrameRate; }
+        }
+
+        public static void InitializeHighRefreshRate()
+        {
+            if (_highRefreshInitialized) return;
+            _highRefreshInitialized = true;
+            try
+            {
+                _targetFrameRate = Win32Native.GetMaxMonitorRefreshRate();
+                Timeline.DesiredFrameRateProperty.OverrideMetadata(
+                    typeof(Timeline),
+                    new FrameworkPropertyMetadata { DefaultValue = _targetFrameRate });
+            }
+            catch
+            {
+                if (_targetFrameRate < 60) _targetFrameRate = 60;
+            }
+        }
+
         public static IEasingFunction CreateSmoothSpring(double damping)
         {
-            return new CubicEase { EasingMode = EasingMode.EaseOut };
+            return _sharedCubicOut;
         }
 
         public static IEasingFunction CreateIosSpring()
         {
-            // BackEase with gentle amplitude provides authentic iOS spring overshoot on EaseOut
-            return new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 };
+            return _sharedSpringOut;
         }
 
         public static IEasingFunction CreateIosFluid()
         {
-            return new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5.2 };
+            return _sharedFluidOut;
         }
 
         public static void AttachSpringPress(FrameworkElement elem)
@@ -84,15 +123,15 @@ namespace DesktopMemo
 
             elem.PreviewMouseLeftButtonDown += delegate
             {
-                AnimateScale(scale, 0.95, 95, CreateIosFluid());
+                AnimateScale(scale, 0.96, 85, _sharedFluidOut);
             };
             elem.PreviewMouseLeftButtonUp += delegate
             {
-                AnimateScale(scale, 1.0, 260, CreateIosSpring());
+                AnimateScale(scale, 1.0, 220, _sharedSpringOut);
             };
             elem.MouseLeave += delegate
             {
-                AnimateScale(scale, 1.0, 200, CreateIosFluid());
+                AnimateScale(scale, 1.0, 170, _sharedFluidOut);
             };
         }
 
@@ -100,92 +139,103 @@ namespace DesktopMemo
         {
             if (scale == null) return;
             var dur = new Duration(TimeSpan.FromMilliseconds(durationMs));
-            var ax = new DoubleAnimation(target, dur) { EasingFunction = ease };
-            var ay = new DoubleAnimation(target, dur) { EasingFunction = ease };
+            var ax = new DoubleAnimation(target, dur) { EasingFunction = ease ?? _sharedFluidOut };
+            var ay = new DoubleAnimation(target, dur) { EasingFunction = ease ?? _sharedFluidOut };
+            Timeline.SetDesiredFrameRate(ax, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(ay, _targetFrameRate);
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
+        }
+
+        private static void EnsureSlidePillTransforms(FrameworkElement pill, out ScaleTransform sc, out TranslateTransform tt)
+        {
+            const double baseWidth = 100.0;
+            if (double.IsNaN(pill.Width) || Math.Abs(pill.Width - baseWidth) > 0.1)
+            {
+                pill.BeginAnimation(FrameworkElement.WidthProperty, null);
+                pill.Width = baseWidth;
+            }
+            pill.RenderTransformOrigin = new Point(0.0, 0.5);
+            TransformGroup tg = pill.RenderTransform as TransformGroup;
+            if (tg != null && tg.Children.Count == 2 && tg.Children[0] is ScaleTransform && tg.Children[1] is TranslateTransform)
+            {
+                sc = (ScaleTransform)tg.Children[0];
+                tt = (TranslateTransform)tg.Children[1];
+                return;
+            }
+            sc = new ScaleTransform(1.0, 1.0);
+            tt = new TranslateTransform(0.0, 0.0);
+            tg = new TransformGroup();
+            tg.Children.Add(sc);
+            tg.Children.Add(tt);
+            pill.RenderTransform = tg;
+        }
+
+        public static void SetSlideIndicatorImmediate(FrameworkElement pill, double targetX, double targetWidth)
+        {
+            if (pill == null) return;
+            double safeScaleX = Math.Max(10.0, targetWidth) / 100.0;
+            ScaleTransform sc;
+            TranslateTransform tt;
+            EnsureSlidePillTransforms(pill, out sc, out tt);
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            tt.BeginAnimation(TranslateTransform.XProperty, null);
+            sc.ScaleX = safeScaleX;
+            tt.X = targetX;
         }
 
         public static void AnimateSlideIndicator(FrameworkElement pill, double targetX, double targetWidth, int durationMs)
         {
             if (pill == null) return;
-            pill.RenderTransformOrigin = new Point(0.5, 0.5);
-
-            TransformGroup tg = pill.RenderTransform as TransformGroup;
-            ScaleTransform sc = null;
-            TranslateTransform tt = null;
-
-            if (tg != null && tg.Children.Count >= 2)
+            double safeScaleX = Math.Max(10.0, targetWidth) / 100.0;
+            bool firstAttach = !(pill.RenderTransform is TransformGroup);
+            ScaleTransform sc;
+            TranslateTransform tt;
+            EnsureSlidePillTransforms(pill, out sc, out tt);
+            if (firstAttach)
             {
-                sc = tg.Children[0] as ScaleTransform;
-                tt = tg.Children[1] as TranslateTransform;
-            }
-
-            if (tg == null || sc == null || tt == null)
-            {
-                sc = new ScaleTransform(1.0, 1.0);
-                tt = new TranslateTransform(targetX, 0);
-                tg = new TransformGroup();
-                tg.Children.Add(sc);
-                tg.Children.Add(tt);
-                pill.RenderTransform = tg;
-                pill.Width = Math.Max(10, targetWidth);
+                sc.ScaleX = safeScaleX;
+                tt.X = targetX;
                 return;
             }
 
-            int totalMs = Math.Max(320, durationMs);
+            int totalMs = Math.Max(110, durationMs);
             var dur = new Duration(TimeSpan.FromMilliseconds(totalMs));
-            var spring = CreateIosSpring();
-            var fluid = CreateIosFluid();
 
-            var animX = new DoubleAnimation(targetX, dur) { EasingFunction = spring };
+            var animX = new DoubleAnimation(targetX, dur) { EasingFunction = _sharedCubicOut };
+            var animSx = new DoubleAnimation(safeScaleX, dur) { EasingFunction = _sharedCubicOut };
+            Timeline.SetDesiredFrameRate(animX, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(animSx, _targetFrameRate);
             tt.BeginAnimation(TranslateTransform.XProperty, animX);
-
-            if (double.IsNaN(pill.Width) || pill.Width <= 0)
-            {
-                pill.Width = Math.Max(10, targetWidth);
-            }
-            else
-            {
-                var animW = new DoubleAnimation(Math.Max(10, targetWidth), dur) { EasingFunction = fluid };
-                pill.BeginAnimation(FrameworkElement.WidthProperty, animW);
-            }
-
-            // Liquid droplet stretch-squish morphing during slide
-            var kx = new DoubleAnimationUsingKeyFrames();
-            kx.KeyFrames.Add(new EasingDoubleKeyFrame(1.13, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(105)), fluid));
-            kx.KeyFrames.Add(new EasingDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(225)), fluid));
-            kx.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(totalMs)), spring));
-
-            var ky = new DoubleAnimationUsingKeyFrames();
-            ky.KeyFrames.Add(new EasingDoubleKeyFrame(0.89, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(105)), fluid));
-            ky.KeyFrames.Add(new EasingDoubleKeyFrame(1.04, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(225)), fluid));
-            ky.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(totalMs)), spring));
-
-            sc.BeginAnimation(ScaleTransform.ScaleXProperty, kx);
-            sc.BeginAnimation(ScaleTransform.ScaleYProperty, ky);
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, animSx);
         }
 
         public static void AnimateViewTransition(UIElement view, double fromOffsetX, int durationMs)
         {
             if (view == null) return;
-            var group = new TransformGroup();
-            var scale = new ScaleTransform(0.985, 0.985);
-            var trans = new TranslateTransform(fromOffsetX, 0);
-            group.Children.Add(scale);
-            group.Children.Add(trans);
-            view.RenderTransformOrigin = new Point(0.5, 0.5);
-            view.RenderTransform = group;
-            view.Opacity = 0.0;
+            TranslateTransform trans = view.RenderTransform as TranslateTransform;
+            if (trans == null)
+            {
+                trans = new TranslateTransform(fromOffsetX, 0);
+                view.RenderTransform = trans;
+            }
 
-            var dur = new Duration(TimeSpan.FromMilliseconds(durationMs));
-            var fluid = CreateIosFluid();
-            var spring = CreateIosSpring();
+            int safeMs = Math.Max(90, durationMs);
+            var dur = new Duration(TimeSpan.FromMilliseconds(safeMs));
 
-            view.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, new Duration(TimeSpan.FromMilliseconds((int)(durationMs * 0.72)))) { EasingFunction = fluid });
-            trans.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(fromOffsetX, 0.0, dur) { EasingFunction = spring });
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.985, 1.0, dur) { EasingFunction = fluid });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.985, 1.0, dur) { EasingFunction = fluid });
+            var opAnim = new DoubleAnimation(0.86, 1.0, new Duration(TimeSpan.FromMilliseconds(Math.Max(70, (int)(safeMs * 0.72)))))
+            {
+                EasingFunction = _sharedCubicOut
+            };
+            var xAnim = new DoubleAnimation(fromOffsetX, 0.0, dur)
+            {
+                EasingFunction = _sharedCubicOut
+            };
+            Timeline.SetDesiredFrameRate(opAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(xAnim, _targetFrameRate);
+
+            view.BeginAnimation(UIElement.OpacityProperty, opAnim);
+            trans.BeginAnimation(TranslateTransform.XProperty, xAnim);
         }
 
         public static void AnimatePopIn(FrameworkElement elem, int durationMs)
@@ -197,12 +247,18 @@ namespace DesktopMemo
             elem.Opacity = 0.0;
 
             var dur = new Duration(TimeSpan.FromMilliseconds(durationMs));
-            var spring = CreateIosSpring();
-            var fluid = CreateIosFluid();
+            var opDur = new Duration(TimeSpan.FromMilliseconds(Math.Max(80, (int)(durationMs * 0.7))));
 
-            elem.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, new Duration(TimeSpan.FromMilliseconds((int)(durationMs * 0.7)))) { EasingFunction = fluid });
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = spring });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = spring });
+            var opAnim = new DoubleAnimation(0.0, 1.0, opDur) { EasingFunction = _sharedFluidOut };
+            var sxAnim = new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = _sharedSpringOut };
+            var syAnim = new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = _sharedSpringOut };
+            Timeline.SetDesiredFrameRate(opAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(sxAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(syAnim, _targetFrameRate);
+
+            elem.BeginAnimation(UIElement.OpacityProperty, opAnim);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, sxAnim);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, syAnim);
         }
     }
 }

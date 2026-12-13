@@ -93,6 +93,41 @@ function createDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS idx_admin_audit_created
       ON admin_audit_logs (id DESC);
+
+    CREATE TABLE IF NOT EXISTS user_oauth_bindings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      provider TEXT NOT NULL,
+      openid TEXT NOT NULL,
+      unionid TEXT NOT NULL DEFAULT '',
+      nickname TEXT NOT NULL DEFAULT '',
+      avatar_url TEXT NOT NULL DEFAULT '',
+      bound_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(provider, openid),
+      UNIQUE(user_id, provider)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_oauth_user
+      ON user_oauth_bindings (user_id, provider);
+
+    CREATE TABLE IF NOT EXISTS wechat_qr_sessions (
+      ticket TEXT PRIMARY KEY,
+      purpose TEXT NOT NULL DEFAULT 'login',
+      status TEXT NOT NULL DEFAULT 'pending',
+      requester_user_id TEXT NOT NULL DEFAULT '',
+      confirmed_user_id TEXT NOT NULL DEFAULT '',
+      openid TEXT NOT NULL DEFAULT '',
+      unionid TEXT NOT NULL DEFAULT '',
+      wx_nickname TEXT NOT NULL DEFAULT '',
+      client_type TEXT NOT NULL DEFAULT 'web',
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_wx_qr_expires
+      ON wechat_qr_sessions (expires_at);
   `);
 
   function withTransaction(fn) {

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: 'Built-in cloud server URL (e.g. http://62.234.140.206 or https://memo.yourdomain.com)'
+        description: 'Built-in cloud server URL (e.g. https://gyer.top)'
         required: false
-        default: 'http://62.234.140.206'
+        default: 'https://gyer.top'
         type: string
   push:
     paths:

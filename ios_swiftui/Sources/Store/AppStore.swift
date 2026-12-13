@@ -40,6 +40,7 @@ final class AppStore: ObservableObject {
     @Published var undoPayload: UndoPayload?
 
     private var attachmentCache: [String: UIImage] = [:]
+    private var inFlightPullTask: _Concurrency.Task<Void, Never>?
     private var toastDismissTask: _Concurrency.Task<Void, Never>?
     private var undoDismissTask: _Concurrency.Task<Void, Never>?
 
@@ -52,7 +53,7 @@ final class AppStore: ObservableObject {
             self.data = snap.data
             self.deletedIds = snap.deletedIds
             if snap.syncVersion > 0 {
-                self.lastSyncText = "本地缓存 · v\(snap.syncVersion)"
+                self.lastSyncText = "本地已缓存"
             }
         }
         if self.token != nil && !self.serverUrl.isEmpty {
@@ -124,7 +125,20 @@ final class AppStore: ObservableObject {
 
     func pullRemote(silent: Bool = false) async {
         guard let token, !token.isEmpty, !serverUrl.isEmpty else { return }
-        if syncing { return }
+        if let existing = inFlightPullTask {
+            await existing.value
+            return
+        }
+        let task = _Concurrency.Task { @MainActor [weak self] in
+            await self?.executePullRemote(silent: silent)
+        }
+        inFlightPullTask = task
+        await task.value
+    }
+
+    private func executePullRemote(silent: Bool) async {
+        defer { inFlightPullTask = nil }
+        guard let token, !token.isEmpty, !serverUrl.isEmpty else { return }
         syncing = true
         defer { syncing = false }
 
@@ -144,15 +158,18 @@ final class AppStore: ObservableObject {
             self.hasApiKey = cfgRes.hasApiKey ?? false
             self.maskedApiKey = cfgRes.maskedApiKey ?? ""
             self.sessionExpiredNotice = nil
-            self.lastSyncText = "已同步 · v\(syncRes.syncVersion)"
+            self.lastSyncText = "云端已同步"
 
             LocalCache.saveSnapshot(
                 CachedSnapshot(user: me, syncVersion: syncRes.syncVersion, data: syncRes.data, deletedIds: tombstones)
             )
             if !silent {
-                showToast("云端数据已同步 (v\(syncRes.syncVersion))")
+                showToast("云端数据已同步")
             }
         } catch let apiErr as APIError {
+            if apiErr.isCancelled {
+                return
+            }
             if apiErr.isUnauthorized {
                 self.sessionExpiredNotice = "登录会话已失效，请重新登录"
             }
@@ -160,6 +177,9 @@ final class AppStore: ObservableObject {
                 showToast(apiErr.localizedDescription, isError: true)
             }
         } catch {
+            if APIError.isCancellationError(error) {
+                return
+            }
             if !silent {
                 showToast(error.localizedDescription, isError: true)
             }
@@ -195,7 +215,7 @@ final class AppStore: ObservableObject {
             self.syncVersion = res.syncVersion
             self.data = res.data
             self.deletedIds = mergedDeleted
-            self.lastSyncText = "已同步 · v\(res.syncVersion)"
+            self.lastSyncText = "云端已同步"
 
             LocalCache.saveSnapshot(
                 CachedSnapshot(user: user, syncVersion: res.syncVersion, data: res.data, deletedIds: mergedDeleted)

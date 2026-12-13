@@ -12,7 +12,7 @@ struct StickiesView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ScrollView {
                 if store.data.StickyNotes.isEmpty {
                     ContentUnavailableView {
                         Label("暂无云端便签", systemImage: "note.text")
@@ -22,37 +22,35 @@ struct StickiesView: View {
                         Button("新建便签") { showingNewNote = true }
                             .buttonStyle(.borderedProminent)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.canvas)
+                    .frame(maxWidth: .infinity, minHeight: 380)
+                    .padding(.top, 24)
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(store.data.StickyNotes) { note in
-                                StickyCardView(note: note)
-                                    .onTapGesture {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(store.data.StickyNotes) { note in
+                            StickyCardView(note: note)
+                                .onTapGesture {
+                                    editingNote = note
+                                }
+                                .contextMenu {
+                                    Button {
                                         editingNote = note
+                                    } label: {
+                                        Label("编辑", systemImage: "pencil")
                                     }
-                                    .contextMenu {
-                                        Button {
-                                            editingNote = note
-                                        } label: {
-                                            Label("编辑", systemImage: "pencil")
-                                        }
-                                        Button(role: .destructive) {
-                                            _Concurrency.Task { await store.deleteNote(id: note.Id) }
-                                        } label: {
-                                            Label("删除", systemImage: "trash")
-                                        }
+                                    Button(role: .destructive) {
+                                        _Concurrency.Task { await store.deleteNote(id: note.Id) }
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
                                     }
-                            }
+                                }
                         }
-                        .padding(16)
                     }
-                    .background(Theme.canvas)
-                    .refreshable {
-                        await store.pullRemote()
-                    }
+                    .padding(16)
                 }
+            }
+            .background(Theme.canvas)
+            .refreshable {
+                await store.pullRemote()
             }
             .navigationTitle("便签")
             .toolbar {

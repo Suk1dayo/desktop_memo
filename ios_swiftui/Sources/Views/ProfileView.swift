@@ -233,7 +233,7 @@ struct ProfileView: View {
         } header: {
             Text("安全与账号")
         } footer: {
-            Text("DesktopMemo V3beta1 · Native SwiftUI for iPhone & iPad")
+            Text("DesktopMemo v3.10 · Native SwiftUI for iPhone & iPad")
         }
     }
 

@@ -382,6 +382,12 @@ namespace DesktopMemo
             return qv;
         }
 
+        private static readonly object _brushCacheLock = new object();
+        private static readonly System.Collections.Generic.Dictionary<uint, SolidColorBrush> _brushCache
+            = new System.Collections.Generic.Dictionary<uint, SolidColorBrush>();
+        private static readonly System.Windows.Media.FontFamily _appFontFamily
+            = new System.Windows.Media.FontFamily("Microsoft YaHei UI, Segoe UI");
+
         public static WpfBrush BrushFromHex(string hex)
         {
             return BrushFromHexAlpha(hex, 255);
@@ -390,10 +396,20 @@ namespace DesktopMemo
         public static WpfBrush BrushFromHexAlpha(string hex, byte alpha)
         {
             WpfColor c = ColorFromHex(hex);
-            c.A = alpha;
-            var b = new SolidColorBrush(c);
-            b.Freeze();
-            return b;
+            uint key = ((uint)alpha << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | (uint)c.B;
+            lock (_brushCacheLock)
+            {
+                SolidColorBrush cached;
+                if (_brushCache.TryGetValue(key, out cached))
+                {
+                    return cached;
+                }
+                c.A = alpha;
+                var b = new SolidColorBrush(c);
+                b.Freeze();
+                _brushCache[key] = b;
+                return b;
+            }
         }
 
         public static WpfColor ColorFromHex(string hex)
@@ -420,7 +436,7 @@ namespace DesktopMemo
 
         public static System.Windows.Media.FontFamily AppFontFamily
         {
-            get { return new System.Windows.Media.FontFamily("Microsoft YaHei UI, Segoe UI"); }
+            get { return _appFontFamily; }
         }
 
         public static System.Windows.Controls.Button CreatePillButton(string text, WpfBrush bg, WpfBrush fg, WpfBrush border, double fontSize, Thickness padding)

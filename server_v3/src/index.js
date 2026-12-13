@@ -5,6 +5,7 @@ const { loadConfig, reloadProfileIfChanged } = require('./config');
 const { createDatabase } = require('./db');
 const { CaptchaStore, RateLimiter } = require('./captcha');
 const { getAuthUser, handleAuthRoute } = require('./auth');
+const { handleWeChatRoute, getWeChatConfig } = require('./wechat');
 const { handleAdminRoute } = require('./admin');
 const { handleSyncRoute } = require('./sync');
 const { handleAiRoute } = require('./ai');
@@ -199,7 +200,7 @@ async function createServer(options = {}) {
         sendJson(res, 200, {
           ok: true,
           service: 'desktopmemo-cloud',
-          version: '3.0.0-phase1',
+          version: '3.10.0',
           time: new Date().toISOString(),
         });
         return;
@@ -208,11 +209,17 @@ async function createServer(options = {}) {
       if (req.method === 'GET' && pathname === '/api/site-meta') {
         const filing = ctx.config.filing || {};
         const smtp = ctx.config.smtp || {};
+        const wxCfg = getWeChatConfig(ctx);
         sendJson(res, 200, {
           ok: true,
-          version: '3.0.0-phase1',
+          version: '3.10.0',
           reviewMode: Boolean(filing.reviewMode),
           smtpConfigured: Boolean(smtp.enabled && smtp.host && smtp.user && smtp.pass),
+          wechatLogin: {
+            enabled: wxCfg.enabled,
+            configured: wxCfg.configured,
+            mode: 'wechat_mini_qr',
+          },
           filing: {
             siteName: filing.siteName || 'DesktopMemo 桌面便签',
             siteSubtitle: filing.siteSubtitle || '',
@@ -230,6 +237,7 @@ async function createServer(options = {}) {
         return;
       }
 
+      if (await handleWeChatRoute(req, res, ctx, pathname, query, readJsonBody, sendJson, getClientIp)) return;
       if (await handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, getClientIp)) return;
       if (await handleAdminRoute(req, res, ctx, pathname, readJsonBody, sendJson, getClientIp)) return;
       if (await handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sendJson, getAuthUser)) return;

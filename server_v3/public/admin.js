@@ -178,6 +178,7 @@
     const s = p.server || {};
     const a = p.admin || {};
     const sm = p.smtp || {};
+    const wx = p.wechatMini || {};
 
     $('profSiteName').value = f.siteName || '';
     $('profOwnerName').value = f.ownerName || '';
@@ -193,6 +194,15 @@
     $('profSmtpPass').value = '';
     $('profSmtpPass').placeholder = sm.hasPass ? '已设置授权码，留空表示保持不变' : '填写邮箱 SMTP 授权码';
     $('profSmtpEnabled').checked = Boolean(sm.enabled);
+
+    if ($('profWxMiniAppId')) $('profWxMiniAppId').value = wx.appId || '';
+    if ($('profWxMiniAppSecret')) {
+      $('profWxMiniAppSecret').value = '';
+      $('profWxMiniAppSecret').placeholder = wx.hasAppSecret ? '已设置 AppSecret，留空表示保持不变' : '填写小程序 AppSecret';
+    }
+    if ($('profWxMiniPage')) $('profWxMiniPage').value = wx.loginPage || 'pages/qr-login/index';
+    if ($('profWxMiniEnvVersion')) $('profWxMiniEnvVersion').value = wx.envVersion || 'release';
+    if ($('profWxMiniEnabled')) $('profWxMiniEnabled').checked = Boolean(wx.enabled);
 
     const st = overview.stats || {};
     $('adminStatsSummary').textContent = `注册用户 ${st.userCount || 0} 人 · 最新版本 ${st.latestVersion || '-'} · 配置文件 ${overview.profilePath || 'site_profile.json'}`;
@@ -383,6 +393,7 @@
           .map((s) => s.trim().toLowerCase())
           .filter(Boolean);
         const passInput = $('profSmtpPass').value.trim();
+        const wxSecretInput = $('profWxMiniAppSecret') ? $('profWxMiniAppSecret').value.trim() : '';
         await api('/api/admin/profile', {
           method: 'PUT',
           body: JSON.stringify({
@@ -402,6 +413,13 @@
               user: $('profSmtpUser').value.trim(),
               fromEmail: $('profSmtpUser').value.trim(),
               pass: passInput || KEEP_EXISTING,
+            },
+            wechatMini: {
+              enabled: $('profWxMiniEnabled') ? $('profWxMiniEnabled').checked : false,
+              appId: $('profWxMiniAppId') ? $('profWxMiniAppId').value.trim() : '',
+              appSecret: wxSecretInput || KEEP_EXISTING,
+              loginPage: $('profWxMiniPage') ? $('profWxMiniPage').value.trim() : 'pages/qr-login/index',
+              envVersion: $('profWxMiniEnvVersion') ? $('profWxMiniEnvVersion').value : 'release',
             },
           }),
         });

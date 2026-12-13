@@ -309,8 +309,8 @@ namespace DesktopMemo
                 var undoToast = new UndoToastWindow("测试日程", "claude_warm");
 
                 AssertTrue(dash != null && sticky != null && dlg != null && chatDlg != null && toast != null && undoToast != null, "All WPF windows constructed");
-                AssertEqual("3.0-beta1", AppMeta.Version, "AppMeta.Version must be 3.0-beta1");
-                AssertEqual("V3beta1", AppMeta.VersionTag, "AppMeta.VersionTag must be V3beta1");
+                AssertEqual("3.10.0", AppMeta.Version, "AppMeta.Version must be 3.10.0");
+                AssertEqual("v3.10", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.10");
                 AssertEqual(System.Windows.ResizeMode.CanResize, dash.ResizeMode, "Dashboard ResizeMode must be CanResize");
                 AssertEqual(System.Windows.ResizeMode.CanResize, sticky.ResizeMode, "Sticky ResizeMode must be CanResize");
                 AssertEqual(System.Windows.WindowStyle.None, dash.WindowStyle, "Dashboard WindowStyle must be None (no Win32 close button)");
@@ -865,41 +865,67 @@ namespace DesktopMemo
 
         private static void TestV3Beta1CloudAndUpdate()
         {
-            AssertEqual("V3beta1", AppMeta.VersionTag, "AppMeta.VersionTag must be V3beta1");
+            AssertEqual("v3.10", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.10");
             AssertTrue(!string.IsNullOrWhiteSpace(AppMeta.BuiltInCloudServerUrl), "AppMeta.BuiltInCloudServerUrl must be populated");
-            AssertEqual("http://62.234.140.206", CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl), "BuiltInCloudServerUrl must default to http://62.234.140.206");
-            AssertEqual(true, CloudSyncService.HasVersionDifference("3.0.0", "V3beta1"), "3.0.0 differs from V3beta1");
-            AssertEqual(true, CloudSyncService.HasVersionDifference("V3beta2", "V3beta1"), "V3beta2 differs from V3beta1");
-            AssertEqual(false, CloudSyncService.HasVersionDifference("v3beta1", "V3beta1"), "Case-insensitive same beta version matches");
-            AssertTrue(CloudSyncService.CompareVersions("3.0.0", "V3beta1") > 0, "Stable 3.0.0 > V3beta1");
-            AssertTrue(CloudSyncService.CompareVersions("V3beta1", "2.11") > 0, "V3beta1 > 2.11");
+            AssertEqual("https://gyer.top", CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl), "BuiltInCloudServerUrl must default to https://gyer.top");
+            AssertEqual(true, CloudSyncService.HasVersionDifference("3.10.1", "v3.10"), "3.10.1 differs from v3.10");
+            AssertEqual(false, CloudSyncService.HasVersionDifference("3.10.0", "v3.10"), "3.10.0 matches v3.10");
+            AssertEqual(true, CloudSyncService.HasVersionDifference("v3.10", "3.0.0"), "v3.10 differs from 3.0.0");
+            AssertTrue(CloudSyncService.CompareVersions("3.10.1", "v3.10") > 0, "3.10.1 > v3.10");
+            AssertTrue(CloudSyncService.CompareVersions("v3.10", "3.0.0") > 0, "v3.10 > 3.0.0");
+            AssertTrue(CloudSyncService.CompareVersions("v3.10", "V3Beta1 Fixed") > 0, "v3.10 > V3Beta1 Fixed");
+            AssertTrue(CloudSyncService.CompareVersions("v3.10", "2.11") > 0, "v3.10 > 2.11");
+
+            int maxHz = Win32Native.GetMaxMonitorRefreshRate();
+            AssertTrue(maxHz >= 60 && maxHz <= 240, "GetMaxMonitorRefreshRate within [60,240]");
+            SpringAnimationHelper.InitializeHighRefreshRate();
+            AssertTrue(SpringAnimationHelper.TargetFrameRate >= 60 && SpringAnimationHelper.TargetFrameRate <= 240, "TargetFrameRate within [60,240]");
 
             string tempDir = Path.Combine(Path.GetTempPath(), "DesktopMemo_V3Cfg_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 var storage = new StorageService(tempDir);
+                var defaultCfg = storage.LoadConfig();
+                AssertEqual(true, storage.IsFirstLaunch, "Fresh storage reports IsFirstLaunch = true");
+                AssertEqual(true, defaultCfg.CloudSyncEnabled, "CloudSyncEnabled defaults to true permanently");
+                AssertEqual(false, defaultCfg.HasCompletedOnboarding, "HasCompletedOnboarding defaults to false on fresh config");
+
                 var cfg = new AppConfig
                 {
                     CloudServerUrl = "https://memo.example.com",
                     CloudUserEmail = "user@example.com",
                     CloudUserNickname = "Tester",
-                    CloudSyncEnabled = true,
+                    CloudSyncEnabled = false,
                     CloudSyncVersion = 5,
                     AutoCheckUpdates = true,
-                    SkippedUpdateVersion = "V3beta2"
+                    SkippedUpdateVersion = "3.10.1",
+                    HasCompletedOnboarding = true
                 };
                 storage.SaveConfig(cfg);
                 AppConfig loaded = storage.LoadConfig();
-                AssertEqual("https://memo.example.com", loaded.CloudServerUrl, "CloudServerUrl roundtrip");
+                AssertEqual("https://gyer.top", loaded.CloudServerUrl, "CloudServerUrl permanently enforces built-in https://gyer.top");
                 AssertEqual("user@example.com", loaded.CloudUserEmail, "CloudUserEmail roundtrip");
-                AssertEqual(true, loaded.CloudSyncEnabled, "CloudSyncEnabled roundtrip");
+                AssertEqual(true, loaded.CloudSyncEnabled, "CloudSyncEnabled stays permanently enabled");
+                AssertEqual(true, loaded.HasCompletedOnboarding, "HasCompletedOnboarding roundtrip");
                 AssertEqual(5, loaded.CloudSyncVersion, "CloudSyncVersion roundtrip");
-                AssertEqual("V3beta2", loaded.SkippedUpdateVersion, "SkippedUpdateVersion roundtrip");
+                AssertEqual("3.10.1", loaded.SkippedUpdateVersion, "SkippedUpdateVersion roundtrip");
 
                 var controller = new TrayAndAppController(storage);
                 var accDlg = new CloudAccountDialog(controller, null);
                 AssertTrue(accDlg != null, "CloudAccountDialog constructs cleanly");
                 accDlg.Close();
+
+                var wxDlg = new CloudAccountDialog(controller, null, true);
+                AssertTrue(wxDlg != null, "CloudAccountDialog constructs cleanly in WeChat tab mode");
+                wxDlg.Close();
+
+                var onbDlg = new OnboardingDialog(controller, null);
+                AssertTrue(onbDlg != null, "OnboardingDialog constructs cleanly");
+                onbDlg.Close();
+
+                var splash = new SplashWindow(controller.Config, null);
+                AssertTrue(splash != null, "SplashWindow constructs cleanly");
+                splash.Close();
             }
             finally
             {

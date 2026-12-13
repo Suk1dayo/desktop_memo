@@ -55,6 +55,14 @@ function normalizeProfileShape(rawProfile) {
     }, src.admin),
     filing: deepMerge({}, src.filing),
     smtp: deepMerge({}, src.smtp),
+    wechatMini: deepMerge({
+      enabled: false,
+      appId: '',
+      appSecret: '',
+      loginPage: 'pages/qr-login/index',
+      envVersion: 'release',
+      checkPath: false,
+    }, src.wechatMini),
     releases: deepMerge({}, src.releases),
     security: deepMerge({}, src.security),
   };
@@ -77,6 +85,14 @@ function serializeEditableProfile(cfg) {
     },
     filing: cfg.filing || {},
     smtp: cfg.smtp || {},
+    wechatMini: cfg.wechatMini || {
+      enabled: false,
+      appId: '',
+      appSecret: '',
+      loginPage: 'pages/qr-login/index',
+      envVersion: 'release',
+      checkPath: false,
+    },
     releases: cfg.releases || {},
   };
 }
@@ -177,6 +193,13 @@ function loadConfig(options = {}) {
   if (process.env.DM_ADMIN_EMAILS) {
     cfg.admin.emails = process.env.DM_ADMIN_EMAILS.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   }
+  if (!cfg.wechatMini) cfg.wechatMini = {};
+  if (process.env.DM_WECHAT_MINI_APPID) {
+    cfg.wechatMini.appId = process.env.DM_WECHAT_MINI_APPID.trim();
+  }
+  if (process.env.DM_WECHAT_MINI_SECRET) {
+    cfg.wechatMini.appSecret = process.env.DM_WECHAT_MINI_SECRET.trim();
+  }
 
   let secretsGenerated = false;
   if (!cfg.security) cfg.security = {};
@@ -252,6 +275,7 @@ function reloadProfileIfChanged(ctx) {
     ctx.config.admin = deepMerge(ctx.config.admin || {}, shape.admin);
     ctx.config.filing = deepMerge(ctx.config.filing || {}, shape.filing);
     ctx.config.smtp = deepMerge(ctx.config.smtp || {}, shape.smtp);
+    ctx.config.wechatMini = deepMerge(ctx.config.wechatMini || {}, shape.wechatMini);
     ctx.config.releases = deepMerge(ctx.config.releases || {}, shape.releases);
     ctx._profileMtimeMs = stat.mtimeMs;
     return true;

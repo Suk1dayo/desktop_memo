@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>DesktopMemo · 在线工作台</title>
   <meta name="description" content="DesktopMemo 云端在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签与 AI 截图提取。">
@@ -22,28 +22,72 @@
   </script>
 </head>
 <body>
-  <div id="wsBootMask" class="ws-boot-mask">
+  <div id="wsBootMask" class="ws-boot-mask" role="status" aria-live="polite">
     <div class="ws-boot-card">
-      <img src="/logo.png" alt="DesktopMemo" class="ws-logo">
-      <span>正在连接云端工作台…</span>
+      <div class="ws-boot-brand">
+        <img src="/logo.png" alt="DesktopMemo" class="ws-logo">
+        <div>
+          <div class="ws-boot-title-row">
+            <strong>DesktopMemo</strong>
+            <span class="ws-version-pill">v3.10</span>
+          </div>
+          <small class="ws-muted-sm">正在连接云端工作台 · gyer.top</small>
+        </div>
+      </div>
+      <div class="ws-boot-track" aria-hidden="true"><span class="ws-boot-fill"></span></div>
     </div>
   </div>
 
-  <!-- 未登录门禁 -->
-  <main id="wsAuthGate" class="ws-auth-gate hidden" aria-label="登录工作台">
-    <section class="ws-auth-card">
+  <!-- 访客/未登录背景页（配合登录弹窗使用） -->
+  <main id="wsGuestView" class="ws-guest-view hidden" aria-label="登录工作台">
+    <section class="ws-guest-card">
       <div class="ws-auth-brand">
         <img src="/logo.png" alt="DesktopMemo Logo" class="ws-logo">
         <div>
-          <h1>DesktopMemo 在线工作台</h1>
-          <p class="ws-muted">四象限日程 · 课表视图 · 便签 · 云端 AI</p>
+          <div class="ws-boot-title-row">
+            <strong>DesktopMemo 在线工作台</strong>
+            <span class="ws-version-pill">v3.10</span>
+          </div>
+          <p class="ws-muted">四象限日程 · 课表视图 · 便签 · 永久自动云同步 (gyer.top)</p>
         </div>
       </div>
+      <div class="ws-guest-highlights">
+        <div class="ws-guest-chip">⊞ 四象限统筹 DDL</div>
+        <div class="ws-guest-chip">🗓 单双周课表</div>
+        <div class="ws-guest-chip">📝 与桌面便签实时同步</div>
+        <div class="ws-guest-chip">✨ AI 截图提取待办</div>
+      </div>
+      <div class="ws-guest-actions">
+        <button type="button" id="wsOpenLoginModalBtn" class="btn btn-primary">打开登录弹窗</button>
+        <a href="/?auth=register" class="btn btn-secondary">注册新账号</a>
+        <a href="/download" class="btn btn-ghost">下载桌面客户端</a>
+      </div>
+    </section>
+  </main>
 
-      <form id="wsLoginForm" class="ws-form" novalidate>
+  <!-- 原生模态登录弹窗 -->
+  <dialog id="wsAuthDialog" class="ws-auth-dialog" closedby="any" aria-labelledby="wsAuthDialogTitle">
+    <div class="ws-auth-dialog-inner">
+      <header class="ws-dialog-head">
+        <div class="ws-auth-brand ws-auth-brand-compact">
+          <img src="/logo.png" alt="DesktopMemo Logo" class="ws-logo-sm">
+          <div>
+            <h1 id="wsAuthDialogTitle">登录云端工作台</h1>
+            <p class="ws-muted-sm">DesktopMemo v3.10 · 官方云同步 gyer.top</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="wsAuthDialog" aria-label="关闭登录窗口">✕</button>
+      </header>
+
+      <div id="wsAuthTabsBar" class="ws-auth-tabs hidden" role="tablist" aria-label="登录方式">
+        <button type="button" role="tab" class="ws-auth-tab active" id="wsTabEmailBtn" data-ws-auth-tab="email" aria-selected="true">邮箱登录</button>
+        <button type="button" role="tab" class="ws-auth-tab" id="wsTabWechatBtn" data-ws-auth-tab="wechat" aria-selected="false">微信扫码登录</button>
+      </div>
+
+      <form id="wsLoginForm" class="ws-form" role="tabpanel" aria-labelledby="wsTabEmailBtn" novalidate>
         <div class="ws-field">
           <label for="wsLoginEmail">邮箱地址</label>
-          <input id="wsLoginEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+          <input id="wsLoginEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" autofocus required>
         </div>
         <div class="ws-field">
           <label for="wsLoginPassword">登录密码</label>
@@ -53,13 +97,42 @@
         <button type="submit" id="wsLoginSubmitBtn" class="btn btn-primary btn-block">登录并打开工作台</button>
       </form>
 
+      <div id="wsWechatPanel" class="ws-wx-panel" role="tabpanel" aria-labelledby="wsTabWechatBtn" hidden>
+        <div class="ws-wx-qr-card">
+          <div class="ws-wx-qr-frame">
+            <img id="wsWxQrImg" alt="微信小程序登录码" width="180" height="180" class="hidden">
+            <span id="wsWxQrPlaceholder" class="ws-muted-sm">正在生成小程序码...</span>
+          </div>
+          <p id="wsWxQrStatus" class="ws-muted-sm" role="status" aria-live="polite">请使用微信扫描上方小程序码登录</p>
+          <button type="button" id="wsWxRefreshBtn" class="btn btn-secondary btn-xs">↻ 刷新二维码</button>
+        </div>
+
+        <div id="wsWxBindBox" class="ws-wx-bind-box hidden">
+          <p class="ws-muted-sm">扫码成功，首次登录请绑定已有邮箱账号或直接新建账号：</p>
+          <form id="wsWxBindForm" class="ws-form" novalidate>
+            <div class="ws-field">
+              <label for="wsWxBindEmail">已有账号邮箱</label>
+              <input id="wsWxBindEmail" type="email" autocomplete="username" placeholder="name@example.com" required>
+            </div>
+            <div class="ws-field">
+              <label for="wsWxBindPassword">登录密码</label>
+              <input id="wsWxBindPassword" type="password" autocomplete="current-password" placeholder="输入原密码确认" required>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="wsWxCreateBtn" class="btn btn-secondary btn-sm" style="flex:1;">微信新建账号</button>
+              <button type="submit" class="btn btn-primary btn-sm" style="flex:1;">确认绑定</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="ws-auth-links">
-        <a href="/#cloud">注册账号 / 忘记密码</a>
+        <a href="/?auth=register">注册账号 / 忘记密码</a>
         <a href="/download">下载桌面客户端</a>
         <a href="/">返回官网首页</a>
       </div>
-    </section>
-  </main>
+    </div>
+  </dialog>
 
   <!-- 工作台主界面 -->
   <div id="wsApp" class="ws-shell hidden">
@@ -106,20 +179,21 @@
     <div class="ws-main">
       <header class="ws-topbar">
         <div class="ws-topbar-left">
+          <button type="button" id="wsMobileMenuBtn" class="btn btn-secondary btn-xs ws-mobile-only" aria-label="打开账号与功能菜单">☰ 菜单</button>
           <h2 id="wsPageTitle">四象限总览</h2>
           <span id="wsSyncBadge" class="ws-badge">已同步</span>
         </div>
 
         <div class="ws-topbar-actions">
-          <div class="theme-segmented" role="group" aria-label="界面主题">
+          <div class="theme-segmented ws-desktop-only" role="group" aria-label="界面主题">
             <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="true">跟随</button>
             <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="false">浅色</button>
             <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="false">深色</button>
           </div>
           <button type="button" id="wsSyncBtn" class="btn btn-secondary btn-sm">↻ 同步</button>
-          <button type="button" id="wsAiSortBtn" class="btn btn-secondary btn-sm">✨ AI 排序</button>
-          <button type="button" id="wsAiConfigBtn" class="btn btn-ghost btn-sm">⚙ AI 配置</button>
-          <button type="button" id="wsNewTaskBtn" class="btn btn-primary btn-sm">+ 新建日程</button>
+          <button type="button" id="wsAiSortBtn" class="btn btn-secondary btn-sm ws-desktop-only">✨ AI 排序</button>
+          <button type="button" id="wsAiConfigBtn" class="btn btn-ghost btn-sm ws-desktop-only">⚙ AI 配置</button>
+          <button type="button" id="wsNewTaskBtn" class="btn btn-primary btn-sm">+ 新建</button>
         </div>
       </header>
 
@@ -207,7 +281,7 @@
               <button type="button" id="ttNewCourseBtn" class="btn btn-primary btn-sm">+ 添加课程</button>
             </div>
           </div>
-          <div class="ws-timetable-wrap">
+          <div class="ws-timetable-wrap" tabindex="0" role="region" aria-label="每周课表矩阵">
             <div id="wsTimetableGrid" class="ws-timetable-grid"></div>
           </div>
         </section>
@@ -513,6 +587,36 @@
         <button type="submit" class="btn btn-primary">保存云端配置</button>
       </footer>
     </form>
+  </dialog>
+
+  <!-- 移动端功能与账号菜单弹窗 -->
+  <dialog id="wsMobileMenuDialog" class="ws-mobile-menu-dialog" closedby="any" aria-labelledby="wsMobileMenuTitle">
+    <div class="ws-dialog-box">
+      <header class="ws-dialog-head">
+        <h3 id="wsMobileMenuTitle">账号与工作台设置</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="wsMobileMenuDialog" aria-label="关闭菜单">✕</button>
+      </header>
+      <div class="ws-user-box">
+        <div class="ws-user-name" id="wsMobUserName">—</div>
+        <div class="ws-user-email" id="wsMobUserEmail">—</div>
+      </div>
+      <div class="ws-mob-theme-row">
+        <span class="ws-muted-sm">界面主题</span>
+        <div class="theme-segmented" role="group" aria-label="移动端界面主题">
+          <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="true">跟随</button>
+          <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="false">浅色</button>
+          <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="false">深色</button>
+        </div>
+      </div>
+      <div class="ws-mob-menu-actions">
+        <button type="button" id="wsMobAiSortBtn" class="btn btn-secondary">✨ AI 智能排序</button>
+        <button type="button" id="wsMobAiConfigBtn" class="btn btn-secondary">⚙ 云端 AI 模型设置</button>
+        <a href="/admin" id="wsMobAdminLink" class="btn btn-secondary hidden">管理后台</a>
+        <a href="/download" class="btn btn-ghost">下载桌面客户端</a>
+        <a href="/" class="btn btn-ghost">返回官网首页</a>
+        <button type="button" id="wsMobLogoutBtn" class="btn btn-danger">退出登录</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- 附件大图预览 -->

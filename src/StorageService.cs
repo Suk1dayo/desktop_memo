@@ -21,6 +21,7 @@ namespace DesktopMemo
         public string ErrorLogPath { get; private set; }
 
         private readonly object _fileLock = new object();
+        public bool IsFirstLaunch { get; private set; }
 
         public StorageService(string customBaseDirectory) : this(customBaseDirectory, null)
         {
@@ -271,6 +272,7 @@ namespace DesktopMemo
                 EnsureDirectories();
                 if (!File.Exists(ConfigFilePath))
                 {
+                    IsFirstLaunch = true;
                     AppConfig cfg = new AppConfig();
                     SaveConfig(cfg);
                     return cfg;
@@ -281,6 +283,7 @@ namespace DesktopMemo
                     string json = File.ReadAllText(ConfigFilePath, new UTF8Encoding(false));
                     if (string.IsNullOrWhiteSpace(json))
                     {
+                        IsFirstLaunch = true;
                         AppConfig cfg = new AppConfig();
                         SaveConfig(cfg);
                         return cfg;
@@ -288,6 +291,10 @@ namespace DesktopMemo
                     var ser = CreateSerializer();
                     AppConfig loaded = ser.Deserialize<AppConfig>(json);
                     if (loaded == null) loaded = new AppConfig();
+                    if (!json.Contains("\"HasCompletedOnboarding\""))
+                    {
+                        loaded.HasCompletedOnboarding = true;
+                    }
                     NormalizeConfig(loaded);
                     return loaded;
                 }
@@ -419,6 +426,8 @@ namespace DesktopMemo
             if (cfg.ServerPassword == null) cfg.ServerPassword = "";
             if (cfg.RemoteServerUrl == null) cfg.RemoteServerUrl = "";
             if (cfg.RemoteServerPassword == null) cfg.RemoteServerPassword = "";
+            cfg.CloudServerUrl = AppMeta.BuiltInCloudServerUrl;
+            cfg.CloudSyncEnabled = true;
         }
 
         public static string SanitizeAttachmentFileName(string name)

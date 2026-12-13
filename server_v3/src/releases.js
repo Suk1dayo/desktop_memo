@@ -16,7 +16,7 @@ const LOCAL_FILE_MAP = [
 
 function parseVersionTokens(v) {
   const cleaned = String(v || '0').trim().replace(/^[vV]/, '');
-  const m = cleaned.match(/^(\d+(?:\.\d+)*)(?:[._-]?(alpha|beta|rc)[._-]?(\d*))?(.*)$/i);
+  const m = cleaned.match(/^(\d+(?:\.\d+)*)(?:[._-]?(alpha|beta|rc)[._-]?(\d*))?(?:[\s._-]+([A-Za-z0-9._-]+))?(.*)$/i);
   if (!m) {
     return { nums: [0, 0, 0], preType: '', preNum: 0, extra: cleaned.toLowerCase() };
   }
@@ -24,13 +24,15 @@ function parseVersionTokens(v) {
   while (nums.length < 3) nums.push(0);
   const preType = m[2] ? m[2].toLowerCase() : '';
   const preNum = m[3] ? (parseInt(m[3], 10) || 0) : 0;
-  return { nums, preType, preNum, extra: (m[4] || '').trim().toLowerCase() };
+  const extra = (m[4] || m[5] || '').trim().toLowerCase();
+  return { nums, preType, preNum, extra };
 }
 
 function normalizeVersion(v) {
   const t = parseVersionTokens(v);
   const base = t.nums.join('.');
-  return t.preType ? `${base}-${t.preType}.${t.preNum}` : base;
+  const pre = t.preType ? `-${t.preType}.${t.preNum}` : '';
+  return t.extra ? `${base}${pre}+${t.extra}` : `${base}${pre}`;
 }
 
 function preRank(preType) {
@@ -38,6 +40,12 @@ function preRank(preType) {
   if (preType === 'rc') return 2;
   if (preType === 'beta') return 1;
   return 0; // alpha
+}
+
+function extraRank(extra) {
+  if (!extra) return 0;
+  if (extra === 'fix' || extra === 'fixed' || extra === 'hotfix' || extra === 'patch') return 1;
+  return 2;
 }
 
 function compareVersions(a, b) {
@@ -56,6 +64,11 @@ function compareVersions(a, b) {
   if (ra < rb) return -1;
   if (pa.preNum > pb.preNum) return 1;
   if (pa.preNum < pb.preNum) return -1;
+  const ea = extraRank(pa.extra);
+  const eb = extraRank(pb.extra);
+  if (ea > eb) return 1;
+  if (ea < eb) return -1;
+  if (pa.extra !== pb.extra) return pa.extra > pb.extra ? 1 : -1;
   return 0;
 }
 

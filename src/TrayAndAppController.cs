@@ -33,6 +33,7 @@ namespace DesktopMemo
         private readonly DispatcherTimer _remoteSyncTimer;
         private readonly DispatcherTimer _remotePushTimer;
         private readonly DispatcherTimer _cloudPushTimer;
+        private readonly DispatcherTimer _startupCloudSyncTimer;
         private readonly DispatcherTimer _startupUpdateTimer;
         private readonly ReminderService _reminderService;
         private readonly Dictionary<string, StickyNoteWindow> _stickyWindows = new Dictionary<string, StickyNoteWindow>();
@@ -114,7 +115,7 @@ namespace DesktopMemo
             {
                 try
                 {
-                    if (Config.CloudSyncEnabled && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                    if (!string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
                         && !string.IsNullOrWhiteSpace(Config.CloudAuthToken) && !_isCloudSyncInFlight
                         && !IsAnyWindowImeComposing())
                     {
@@ -142,7 +143,7 @@ namespace DesktopMemo
                 _cloudPushTimer.Stop();
                 try
                 {
-                    if (Config.CloudSyncEnabled && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                    if (!string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
                         && !string.IsNullOrWhiteSpace(Config.CloudAuthToken) && !_isCloudSyncInFlight)
                     {
                         await CloudSyncNowAsync(false);
@@ -151,6 +152,24 @@ namespace DesktopMemo
                 catch (Exception ex)
                 {
                     Storage.LogError("CloudPushTimer", ex);
+                }
+            };
+
+            _startupCloudSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+            _startupCloudSyncTimer.Tick += async delegate
+            {
+                _startupCloudSyncTimer.Stop();
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                        && !string.IsNullOrWhiteSpace(Config.CloudAuthToken) && !_isCloudSyncInFlight)
+                    {
+                        await CloudSyncNowAsync(false);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Storage.LogError("StartupCloudSyncTimer", ex);
                 }
             };
 
@@ -199,7 +218,7 @@ namespace DesktopMemo
                     _remotePushTimer.Stop();
                     _remotePushTimer.Start();
                 }
-                if (Config.CloudSyncEnabled && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                if (!string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
                     && !string.IsNullOrWhiteSpace(Config.CloudAuthToken))
                 {
                     _cloudPushTimer.Stop();
@@ -210,26 +229,83 @@ namespace DesktopMemo
 
         public void Start(bool startedFromAutoStart)
         {
+            Start(startedFromAutoStart, false);
+        }
+
+        public void Start(bool startedFromAutoStart, bool isFirstInstall)
+        {
             Config.AutoStart = Win32Native.IsAutoStartEnabled();
             Config.CloudServerUrl = EffectiveCloudServerUrl;
+            Config.CloudSyncEnabled = true;
 
             InitializeTrayIcon();
             InitializeHotkeyHost();
             RefreshGlobalHotkeys();
             InitializeDataWatcher();
 
-            ApplyDisplayModeVisibility();
             _reminderService.Start();
             _remoteSyncTimer.Start();
+            if (!string.IsNullOrWhiteSpace(Config.CloudAuthToken) && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl))
+            {
+                _startupCloudSyncTimer.Start();
+            }
             if (Config.AutoCheckUpdates && !string.IsNullOrWhiteSpace(EffectiveCloudServerUrl))
             {
                 _startupUpdateTimer.Start();
             }
 
-            if (!startedFromAutoStart && Config.DisplayMode == "panel")
+            bool needOnboarding = isFirstInstall || Storage.IsFirstLaunch || !Config.HasCompletedOnboarding;
+
+            if (startedFromAutoStart)
             {
-                ShowDashboardWindow();
+                ApplyDisplayModeVisibility();
+                if (Config.DisplayMode == "panel")
+                {
+                    ShowDashboardWindow();
+                }
+                return;
             }
+
+            var splash = new SplashWindow(Config, delegate
+            {
+                ApplyDisplayModeVisibility();
+                if (Config.DisplayMode == "panel" || needOnboarding)
+                {
+                    ShowDashboardWindow();
+                }
+                if (needOnboarding)
+                {
+                    OpenOnboardingDialog();
+                }
+            });
+            splash.Show();
+        }
+
+        public void OpenOnboardingDialog()
+        {
+            var dlg = new OnboardingDialog(this, delegate
+            {
+                OpenCloudAccountDialog(false);
+            });
+            if (_dashboardWindow != null && _dashboardWindow.IsVisible)
+            {
+                dlg.Owner = _dashboardWindow;
+            }
+            dlg.ShowDialog();
+        }
+
+        public void OpenCloudAccountDialog(bool openWeChatTab = false)
+        {
+            var dlg = new CloudAccountDialog(this, delegate
+            {
+                if (_dashboardWindow != null) _dashboardWindow.ApplyThemeAndRefreshAll();
+                RefreshAllViews();
+            }, openWeChatTab);
+            if (_dashboardWindow != null && _dashboardWindow.IsVisible)
+            {
+                dlg.Owner = _dashboardWindow;
+            }
+            dlg.ShowDialog();
         }
 
         public void Shutdown()
@@ -239,6 +315,7 @@ namespace DesktopMemo
             _reloadWatcherTimer.Stop();
             _remotePushTimer.Stop();
             _cloudPushTimer.Stop();
+            _startupCloudSyncTimer.Stop();
             _startupUpdateTimer.Stop();
             _remoteSyncTimer.Stop();
             _reminderService.Stop();
@@ -1842,14 +1919,35 @@ namespace DesktopMemo
                 return "⚠ 登录失败：" + (login.ErrorMessage ?? "未知错误");
             }
 
+            return await CloudCompleteTokenLoginAsync(normUrl, login.Token, login.Email, login.Nickname, false, "");
+        }
+
+        public async Task<string> CloudCompleteTokenLoginAsync(
+            string serverUrl,
+            string token,
+            string email,
+            string nickname,
+            bool wxBound,
+            string wxNickname)
+        {
+            string normUrl = string.IsNullOrWhiteSpace(EffectiveCloudServerUrl)
+                ? CloudSyncService.NormalizeBaseUrl(serverUrl)
+                : EffectiveCloudServerUrl;
+            if (string.IsNullOrEmpty(normUrl) || string.IsNullOrWhiteSpace(token))
+            {
+                return "⚠ 登录凭证无效。";
+            }
+
             Config.CloudServerUrl = normUrl;
-            Config.CloudUserEmail = login.Email;
-            Config.CloudUserNickname = login.Nickname;
-            Config.CloudAuthToken = login.Token;
+            Config.CloudUserEmail = email ?? "";
+            Config.CloudUserNickname = nickname ?? "";
+            Config.CloudAuthToken = token;
             Config.CloudSyncEnabled = true;
+            Config.CloudWeChatBound = wxBound;
+            Config.CloudWeChatNickname = wxNickname ?? "";
             Storage.SaveConfig(Config);
 
-            CloudConfigResult cfgRes = await CloudSyncService.PullCloudConfigAsync(normUrl, login.Token);
+            CloudConfigResult cfgRes = await CloudSyncService.PullCloudConfigAsync(normUrl, token);
             if (cfgRes.Success && cfgRes.Config != null)
             {
                 CloudSyncService.ApplyCloudConfigToLocal(cfgRes.Config, Config);
@@ -1858,15 +1956,54 @@ namespace DesktopMemo
 
             string mergeMsg = await CloudSyncNowAsync(true);
             ApplyThemeFromOutside();
-            return string.Format("✓ 已登录 {0}；{1}", login.Nickname, mergeMsg);
+            string display = string.IsNullOrWhiteSpace(Config.CloudUserNickname) ? Config.CloudUserEmail : Config.CloudUserNickname;
+            return string.Format("✓ 已登录 {0}；{1}", display, mergeMsg);
+        }
+
+        public async Task<string> CloudRefreshBindingStatusAsync()
+        {
+            string url = EffectiveCloudServerUrl;
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(Config.CloudAuthToken))
+            {
+                return "";
+            }
+            WeChatBindingInfo info = await CloudSyncService.FetchAccountInfoAsync(url, Config.CloudAuthToken);
+            if (info.Success)
+            {
+                Config.CloudWeChatBound = info.Bound;
+                Config.CloudWeChatNickname = info.Nickname ?? "";
+                Storage.SaveConfig(Config);
+                return info.Bound ? ("✓ 已绑定微信：" + (string.IsNullOrWhiteSpace(info.Nickname) ? "微信用户" : info.Nickname)) : "当前未绑定微信";
+            }
+            return info.ErrorMessage ?? "";
+        }
+
+        public async Task<string> CloudUnbindWeChatAsync()
+        {
+            string url = EffectiveCloudServerUrl;
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(Config.CloudAuthToken))
+            {
+                return "⚠ 请先登录云端账号。";
+            }
+            WeChatBindingInfo res = await CloudSyncService.UnbindWeChatAsync(url, Config.CloudAuthToken);
+            if (!res.Success)
+            {
+                return "⚠ 解绑失败：" + (res.ErrorMessage ?? "未知错误");
+            }
+            Config.CloudWeChatBound = false;
+            Config.CloudWeChatNickname = "";
+            Storage.SaveConfig(Config);
+            return "✓ 已解除微信绑定。";
         }
 
         public void CloudLogout()
         {
             Config.CloudAuthToken = "";
-            Config.CloudSyncEnabled = false;
+            Config.CloudSyncEnabled = true;
             Config.CloudUserEmail = "";
             Config.CloudUserNickname = "";
+            Config.CloudWeChatBound = false;
+            Config.CloudWeChatNickname = "";
             Storage.SaveConfig(Config);
         }
 
@@ -1888,7 +2025,7 @@ namespace DesktopMemo
                 Storage.SaveConfig(Config);
                 ApplyThemeFromOutside();
             }
-            return string.Format("✓ 已从云端同步 AI 与偏好设置 (v{0})", cfgRes.ConfigVersion);
+            return "✓ 已从云端同步 AI 与偏好设置";
         }
 
         public async Task<string> CloudPushConfigAsync()
@@ -1943,7 +2080,7 @@ namespace DesktopMemo
 
                 ApplyDisplayModeVisibility();
                 RefreshAllViews();
-                return string.Format("已同步云端数据 (v{0})", merged.SyncVersion);
+                return "已同步云端数据";
             }
             finally
             {

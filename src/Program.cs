@@ -18,11 +18,13 @@ namespace DesktopMemo
             // Ensure TLS 1.2 / 1.3 for DeepSeek / OpenAI HTTPS requests on .NET 4.8
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
             Win32Native.EnablePerMonitorDpiAwareness();
+            SpringAnimationHelper.InitializeHighRefreshRate();
 
             string selfTestReportPath = null;
             string explicitDataDir = null;
             bool runSelfTest = false;
             bool startedFromAutoStart = false;
+            bool isFirstInstall = false;
 
             if (args != null)
             {
@@ -45,6 +47,10 @@ namespace DesktopMemo
                     else if (arg == "--autostart")
                     {
                         startedFromAutoStart = true;
+                    }
+                    else if (arg == "--first-install")
+                    {
+                        isFirstInstall = true;
                     }
                 }
             }
@@ -121,7 +127,7 @@ namespace DesktopMemo
                 listenerThread.IsBackground = true;
                 listenerThread.Start();
 
-                controller.Start(startedFromAutoStart);
+                controller.Start(startedFromAutoStart, isFirstInstall);
                 app.Exit += delegate
                 {
                     try { wakeupHandle.Set(); wakeupHandle.Dispose(); } catch { }

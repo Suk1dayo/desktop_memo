@@ -8,8 +8,8 @@ namespace DesktopMemo
 {
     public static partial class AppMeta
     {
-        public const string Version = "3.0-beta1";
-        public const string VersionTag = "V3beta1";
+        public const string Version = "3.10.0";
+        public const string VersionTag = "v3.10";
     }
 
     public class DeadlineDisplayInfo
@@ -1228,8 +1228,11 @@ namespace DesktopMemo
         public bool CloudSyncEnabled { get; set; }
         public int CloudSyncVersion { get; set; }
         public string CloudLastSyncIso { get; set; }
+        public bool CloudWeChatBound { get; set; }
+        public string CloudWeChatNickname { get; set; }
         public bool AutoCheckUpdates { get; set; }
         public string SkippedUpdateVersion { get; set; }
+        public bool HasCompletedOnboarding { get; set; }
 
         public AppConfig()
         {
@@ -1283,11 +1286,14 @@ namespace DesktopMemo
             CloudUserEmail = "";
             CloudUserNickname = "";
             CloudAuthToken = "";
-            CloudSyncEnabled = false;
+            CloudSyncEnabled = true;
             CloudSyncVersion = 0;
             CloudLastSyncIso = "";
+            CloudWeChatBound = false;
+            CloudWeChatNickname = "";
             AutoCheckUpdates = true;
             SkippedUpdateVersion = "";
+            HasCompletedOnboarding = false;
         }
     }
 

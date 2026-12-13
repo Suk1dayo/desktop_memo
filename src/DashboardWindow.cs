@@ -31,9 +31,13 @@ namespace DesktopMemo
         private DispatcherTimer _opacityRefreshTimer;
         private bool _isDraggingFontSlider = false;
         private bool _isDraggingOpacitySlider = false;
+        private bool _scheduleDirty = true;
+        private bool _timetableDirty = true;
+        private bool _stickiesDirty = true;
 
         public bool IsImeComposing { get { return _isImeComposing; } }
 
+        private Border _shadowBackdrop;
         private Border _outerCard;
         private Border _headerBar;
         private Button _headerAccountBtn;
@@ -45,6 +49,7 @@ namespace DesktopMemo
         private Button _modePanelBtn;
         private Button _modeStickyBtn;
         private Button _modeBothBtn;
+        private Button _guideBtn;
         private Button _pinBtn;
         private Button _lockBtn;
         private Button _hideBtn;
@@ -148,18 +153,15 @@ namespace DesktopMemo
 
         private TextBox _serverPortBox;
         private TextBox _serverPassBox;
-        private CheckBox _remoteSyncBox;
-        private TextBox _remoteUrlBox;
-        private TextBox _remotePassBox;
-        private TextBlock _syncStatusText;
 
-        private TextBox _cloudEmailBox;
-        private PasswordBox _cloudPasswordBox;
         private StackPanel _cloudLoginRow;
         private StackPanel _cloudLoggedInPanel;
         private TextBlock _cloudAccountInfoText;
+        private Button _cloudWxLoginBtn;
+        private Button _cloudWxManageBtn;
         private CheckBox _autoCheckUpdatesBox;
         private TextBlock _cloudStatusText;
+        private bool _settingsInputsDirty = true;
 
         public DashboardWindow(TrayAndAppController controller)
         {
@@ -174,6 +176,8 @@ namespace DesktopMemo
             ShowInTaskbar = false;
             MinWidth = 560;
             MinHeight = 420;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
 
             double left = cfg.PanelLeft;
             double top = cfg.PanelTop;
@@ -303,18 +307,28 @@ namespace DesktopMemo
 
         private void BuildUi()
         {
+            var shadow = new DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 18,
+                ShadowDepth = 3,
+                Opacity = 0.14
+            };
+            shadow.Freeze();
+
+            _shadowBackdrop = new Border
+            {
+                CornerRadius = new CornerRadius(14),
+                CacheMode = new BitmapCache { EnableClearType = false },
+                Effect = shadow,
+                IsHitTestVisible = false
+            };
+
             _outerCard = new Border
             {
                 Margin = new Thickness(0),
                 CornerRadius = new CornerRadius(14),
-                BorderThickness = new Thickness(1),
-                Effect = new DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 18,
-                    ShadowDepth = 3,
-                    Opacity = 0.14
-                }
+                BorderThickness = new Thickness(1)
             };
 
             var rootDock = new DockPanel();
@@ -421,6 +435,10 @@ namespace DesktopMemo
             headerGrid.Children.Add(_modeBoxBorder);
 
             var winCtrl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _guideBtn = MakeIconBtn("?", "查看新手引导与快捷键说明", delegate
+            {
+                _controller.OpenOnboardingDialog();
+            });
             _pinBtn = MakeIconBtn("📌", "切换：贴在桌面 / 置顶悬浮 / 普通窗口", delegate
             {
                 _controller.Config.PanelPinMode = Win32Native.CyclePinMode(_controller.Config.PanelPinMode);
@@ -438,6 +456,7 @@ namespace DesktopMemo
                 _controller.HideDashboardWindow();
             });
 
+            winCtrl.Children.Add(_guideBtn);
             winCtrl.Children.Add(_pinBtn);
             winCtrl.Children.Add(_lockBtn);
             winCtrl.Children.Add(_hideBtn);
@@ -639,14 +658,14 @@ namespace DesktopMemo
 
             rootDock.Children.Add(_mainContentGrid);
             _outerCard.Child = rootDock;
-            Content = new Border
+            var rootHost = new Grid
             {
                 Margin = new Thickness(7),
-                Padding = new Thickness(3),
-                CornerRadius = new CornerRadius(16),
-                Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
-                Child = _outerCard
+                Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0))
             };
+            rootHost.Children.Add(_shadowBackdrop);
+            rootHost.Children.Add(_outerCard);
+            Content = rootHost;
         }
 
         private void BuildQuadrantsView()
@@ -1428,10 +1447,12 @@ namespace DesktopMemo
             shortcutRow.Children.Add(_shortcutStatusText);
             sysStack.Children.Add(shortcutRow);
 
+            var soundRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
             _soundBox = new CheckBox
             {
                 Content = "到期提醒播放提示音",
-                Margin = new Thickness(0, 0, 0, 12)
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 14, 0)
             };
             _soundBox.Click += delegate
             {
@@ -1439,7 +1460,13 @@ namespace DesktopMemo
                 _controller.Config.ReminderSoundEnabled = _soundBox.IsChecked == true;
                 _controller.ScheduleConfigSave();
             };
-            sysStack.Children.Add(_soundBox);
+            var replayGuideBtn = GlassControlStyles.CreateGlassButton("📖 重新查看新手引导",
+                ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
+                11.5, new Thickness(10, 4, 10, 4), 7);
+            replayGuideBtn.Click += delegate { _controller.OpenOnboardingDialog(); };
+            soundRow.Children.Add(_soundBox);
+            soundRow.Children.Add(replayGuideBtn);
+            sysStack.Children.Add(soundRow);
 
             var lookRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             lookRow.Children.Add(MakeSettingLabel("外观主题："));
@@ -1544,36 +1571,41 @@ namespace DesktopMemo
 
             stack.Children.Add(sysCard);
 
-            // Section 4.5: Cloud Account & Software Updates (V3beta1)
+            // Section 4.5: Cloud Account & Software Updates (V3.0)
             var cloudCard = CreateSettingsCard("☁ 云端账号同步与版本更新 (" + AppMeta.VersionTag + ")");
             var cloudStack = (StackPanel)cloudCard.Child;
 
             _cloudLoginRow = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var loginFields = new Grid();
-            loginFields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            loginFields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _cloudEmailBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 3, 0, 6) };
-            AddSettingRow(loginFields, "账号邮箱：", _cloudEmailBox);
-            _cloudPasswordBox = new PasswordBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 3, 0, 8) };
-            AddSettingRow(loginFields, "登录密码：", _cloudPasswordBox);
-            _cloudLoginRow.Children.Add(loginFields);
+            var guestNote = new TextBlock
+            {
+                Text = "登录 DesktopMemo 账号后，将永久开启官方服务器 (gyer.top) 自动双向云同步，换机或网页端 /app 无需重复配置。不登录也可完全离线使用。",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            _settingsLabels.Add(guestNote);
+            _cloudLoginRow.Children.Add(guestNote);
 
             var loginBtnRow = new StackPanel { Orientation = Orientation.Horizontal };
-            var cloudLoginBtn = GlassControlStyles.CreateGlassButton("登录云端账号并同步",
-                ThemeService.BrushFromHex("#C96442"), Brushes.White, null, 12, new Thickness(12, 5, 12, 5), 8);
-            cloudLoginBtn.Margin = new Thickness(0, 0, 8, 0);
-            cloudLoginBtn.Click += async delegate
+            var openLoginModalBtn = GlassControlStyles.CreateGlassButton("打开云端登录弹窗",
+                ThemeService.BrushFromHex("#C96442"), Brushes.White, null, 12.5, new Thickness(14, 6, 14, 6), 8);
+            openLoginModalBtn.FontWeight = FontWeights.SemiBold;
+            openLoginModalBtn.Margin = new Thickness(0, 0, 8, 0);
+            openLoginModalBtn.Click += delegate
             {
-                _cloudStatusText.Text = "正在登录并同步...";
-                _cloudStatusText.Visibility = Visibility.Visible;
-                string msg = await _controller.CloudLoginAndSyncAsync(_controller.EffectiveCloudServerUrl, _cloudEmailBox.Text, _cloudPasswordBox.Password);
-                _cloudStatusText.Text = msg;
-                _cloudPasswordBox.Password = "";
-                LoadSettingsInputs();
+                var dlg = new CloudAccountDialog(_controller, delegate
+                {
+                    UpdateHeaderButtons();
+                    LoadSettingsInputs();
+                });
+                dlg.Owner = this;
+                dlg.ShowDialog();
             };
             var openSiteRegBtn = GlassControlStyles.CreateGlassButton("前往官网注册账号",
                 ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
-                12, new Thickness(12, 5, 12, 5), 8);
+                12, new Thickness(12, 6, 12, 6), 8);
+            openSiteRegBtn.Margin = new Thickness(0, 0, 8, 0);
             openSiteRegBtn.Click += delegate
             {
                 string u = _controller.EffectiveCloudServerUrl;
@@ -1585,8 +1617,23 @@ namespace DesktopMemo
                 }
                 try { Process.Start(new ProcessStartInfo(u + "/?auth=register") { UseShellExecute = true }); } catch { }
             };
-            loginBtnRow.Children.Add(cloudLoginBtn);
+            _cloudWxLoginBtn = GlassControlStyles.CreateGlassButton("微信扫码登录",
+                ThemeService.BrushFromHex("#ECFDF5"), ThemeService.BrushFromHex("#047857"), ThemeService.BrushFromHex("#A7F3D0"),
+                12, new Thickness(12, 6, 12, 6), 8);
+            _cloudWxLoginBtn.Visibility = Visibility.Collapsed;
+            _cloudWxLoginBtn.Click += delegate
+            {
+                var dlg = new CloudAccountDialog(_controller, delegate
+                {
+                    UpdateHeaderButtons();
+                    LoadSettingsInputs();
+                }, true);
+                dlg.Owner = this;
+                dlg.ShowDialog();
+            };
+            loginBtnRow.Children.Add(openLoginModalBtn);
             loginBtnRow.Children.Add(openSiteRegBtn);
+            loginBtnRow.Children.Add(_cloudWxLoginBtn);
             _cloudLoginRow.Children.Add(loginBtnRow);
             cloudStack.Children.Add(_cloudLoginRow);
 
@@ -1634,6 +1681,21 @@ namespace DesktopMemo
                 _cloudStatusText.Visibility = Visibility.Visible;
                 _cloudStatusText.Text = await _controller.CloudPushConfigAsync();
             };
+            _cloudWxManageBtn = GlassControlStyles.CreateGlassButton("微信绑定管理",
+                ThemeService.BrushFromHex("#ECFDF5"), ThemeService.BrushFromHex("#047857"), ThemeService.BrushFromHex("#A7F3D0"),
+                12, new Thickness(11, 5, 11, 5), 8);
+            _cloudWxManageBtn.Margin = new Thickness(0, 0, 8, 6);
+            _cloudWxManageBtn.Visibility = Visibility.Collapsed;
+            _cloudWxManageBtn.Click += delegate
+            {
+                var dlg = new CloudAccountDialog(_controller, delegate
+                {
+                    UpdateHeaderButtons();
+                    LoadSettingsInputs();
+                }, false);
+                dlg.Owner = this;
+                dlg.ShowDialog();
+            };
             var cloudLogoutBtn = GlassControlStyles.CreateGlassButton("退出云端登录(保留本地)",
                 ThemeService.BrushFromHex("#FEF2F2"), ThemeService.BrushFromHex("#B91C1C"), ThemeService.BrushFromHex("#FECACA"),
                 12, new Thickness(11, 5, 11, 5), 8);
@@ -1643,11 +1705,13 @@ namespace DesktopMemo
                 _controller.CloudLogout();
                 _cloudStatusText.Text = "已退出云端账号，当前切换为纯本地模式。";
                 _cloudStatusText.Visibility = Visibility.Visible;
+                UpdateHeaderButtons();
                 LoadSettingsInputs();
             };
             loggedBtns.Children.Add(cloudSyncNowBtn);
             loggedBtns.Children.Add(pullCfgBtn);
             loggedBtns.Children.Add(pushCfgBtn);
+            loggedBtns.Children.Add(_cloudWxManageBtn);
             loggedBtns.Children.Add(cloudLogoutBtn);
             _cloudLoggedInPanel.Children.Add(loggedBtns);
             cloudStack.Children.Add(_cloudLoggedInPanel);
@@ -1689,8 +1753,8 @@ namespace DesktopMemo
             cloudStack.Children.Add(_cloudStatusText);
             stack.Children.Add(cloudCard);
 
-            // Section 5: Web Server & Windows Server Sync
-            var webCard = CreateSettingsCard("🌐 网页端与远程同步");
+            // Section 5: Local LAN Web Server (Advanced)
+            var webCard = CreateSettingsCard("🌐 本地网页后端（局域网高级）");
             var webStack = (StackPanel)webCard.Child;
             var webGrid = new Grid();
             webGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
@@ -1705,7 +1769,7 @@ namespace DesktopMemo
             AddSettingRow(webGrid, "本地网页访问口令：", _serverPassBox);
             webStack.Children.Add(webGrid);
 
-            var localSrvBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            var localSrvBtns = new StackPanel { Orientation = Orientation.Horizontal };
             var launchWebBtn = GlassControlStyles.CreateGlassButton("启动本地网页后端并打开",
                 ThemeService.BrushFromHex("#EFF6FF"), ThemeService.BrushFromHex("#1D4ED8"), ThemeService.BrushFromHex("#BFDBFE"),
                 12, new Thickness(12, 5, 12, 5), 8);
@@ -1717,69 +1781,6 @@ namespace DesktopMemo
             };
             localSrvBtns.Children.Add(launchWebBtn);
             webStack.Children.Add(localSrvBtns);
-
-            _remoteSyncBox = new CheckBox
-            {
-                Content = "启用远程服务器自动同步",
-                Margin = new Thickness(0, 2, 0, 6)
-            };
-            _remoteSyncBox.Click += delegate
-            {
-                if (_suppressSettingEvents) return;
-                _controller.Config.RemoteSyncEnabled = _remoteSyncBox.IsChecked == true;
-                SaveServerInputsToConfig();
-            };
-            webStack.Children.Add(_remoteSyncBox);
-
-            var remoteGrid = new Grid();
-            remoteGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            remoteGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            _remoteUrlBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 3, 0, 6), ToolTip = "例如 http://your-server-ip:8765" };
-            _remoteUrlBox.LostFocus += delegate { if (!_suppressSettingEvents) SaveServerInputsToConfig(); };
-            AddSettingRow(remoteGrid, "远程 Server 地址：", _remoteUrlBox);
-
-            _remotePassBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 3, 0, 8) };
-            _remotePassBox.LostFocus += delegate { if (!_suppressSettingEvents) SaveServerInputsToConfig(); };
-            AddSettingRow(remoteGrid, "远程访问口令：", _remotePassBox);
-            webStack.Children.Add(remoteGrid);
-
-            var syncRow = new StackPanel { Orientation = Orientation.Horizontal };
-            var syncNowBtn = GlassControlStyles.CreateGlassButton("从服务器拉取 / 同步一次",
-                ThemeService.BrushFromHex("#2563EB"), Brushes.White, null, 12, new Thickness(12, 5, 12, 5), 8);
-            syncNowBtn.Margin = new Thickness(0, 0, 8, 0);
-            syncNowBtn.Click += async delegate
-            {
-                SaveServerInputsToConfig();
-                _syncStatusText.Text = "正在同步...";
-                _syncStatusText.Visibility = Visibility.Visible;
-                string msg = await _controller.PullFromRemoteServerAsync();
-                _syncStatusText.Text = msg;
-            };
-            var pushNowBtn = GlassControlStyles.CreateGlassButton("推送本地数据到服务器",
-                ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
-                12, new Thickness(12, 5, 12, 5), 8);
-            pushNowBtn.Click += async delegate
-            {
-                SaveServerInputsToConfig();
-                _syncStatusText.Text = "正在推送...";
-                _syncStatusText.Visibility = Visibility.Visible;
-                string msg = await _controller.PushToRemoteServerAsync();
-                _syncStatusText.Text = msg;
-            };
-            syncRow.Children.Add(syncNowBtn);
-            syncRow.Children.Add(pushNowBtn);
-            webStack.Children.Add(syncRow);
-
-            _syncStatusText = new TextBlock
-            {
-                FontFamily = ThemeService.AppFontFamily,
-                FontSize = 12,
-                Margin = new Thickness(0, 5, 0, 0),
-                TextWrapping = TextWrapping.Wrap,
-                Visibility = Visibility.Collapsed
-            };
-            webStack.Children.Add(_syncStatusText);
             stack.Children.Add(webCard);
 
             // Section 6: Storage & Version
@@ -2018,6 +2019,19 @@ namespace DesktopMemo
             UpdateDockIndicator(false);
         }
 
+        private void UpdateTabButtonStylesOnly()
+        {
+            AppConfig cfg = _controller.Config;
+            ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
+            for (int i = 0; i < 5; i++)
+            {
+                if (_navTabButtons[i] == null) continue;
+                bool active = i == _activeTabIndex;
+                _navTabButtons[i].Foreground = active ? pal.TextPrimary : pal.TextSecondary;
+                _navTabButtons[i].FontWeight = active ? FontWeights.Bold : FontWeights.SemiBold;
+            }
+        }
+
         private void SwitchTab(int idx)
         {
             if (idx == _activeTabIndex) return;
@@ -2031,42 +2045,55 @@ namespace DesktopMemo
             _settingsView.Visibility = idx == 4 ? Visibility.Visible : Visibility.Collapsed;
 
             _quickAddBar.Visibility = (idx == 0 || idx == 1) ? Visibility.Visible : Visibility.Collapsed;
-            if (idx == 4) LoadSettingsInputs();
+            if (idx == 1 && _scheduleDirty) RebuildScheduleList();
+            if (idx == 2 && _timetableDirty) RefreshTimetableView();
+            if (idx == 3 && _stickiesDirty) RefreshStickiesManagerView();
+            if (idx == 4 && _settingsInputsDirty) LoadSettingsInputs();
 
-            ApplyThemeAndRefreshAll();
-
-            // Physics Transitions: Dock sliding pill + View directional spring glide
+            UpdateTabButtonStylesOnly();
             UpdateDockIndicator(true);
+
             UIElement activeView = idx == 0 ? (UIElement)_quadrantsView
                 : (idx == 1 ? (UIElement)_scheduleView
                 : (idx == 2 ? (UIElement)_timetableView
                 : (idx == 3 ? (UIElement)_stickiesView : _settingsView)));
-            double offset = idx > prevIdx ? 26.0 : -26.0;
-            SpringAnimationHelper.AnimateViewTransition(activeView, offset, 340);
+            double offset = idx > prevIdx ? 12.0 : -12.0;
+            SpringAnimationHelper.AnimateViewTransition(activeView, offset, 125);
+        }
+
+        private void ApplyDockIndicatorPosition(bool animate)
+        {
+            if (_dockContainer == null || _dockIndicatorPill == null) return;
+            try
+            {
+                Button targetBtn = _navTabButtons[_activeTabIndex];
+                if (targetBtn == null || targetBtn.ActualWidth <= 0) return;
+                Point rel = targetBtn.TransformToAncestor((Visual)_dockIndicatorPill.Parent).Transform(new Point(0, 0));
+                if (animate)
+                {
+                    SpringAnimationHelper.AnimateSlideIndicator(_dockIndicatorPill, rel.X, targetBtn.ActualWidth, 170);
+                }
+                else
+                {
+                    SpringAnimationHelper.SetSlideIndicatorImmediate(_dockIndicatorPill, rel.X, targetBtn.ActualWidth);
+                }
+            }
+            catch { }
         }
 
         private void UpdateDockIndicator(bool animate)
         {
             if (_dockContainer == null || _dockIndicatorPill == null) return;
+            Button targetBtn = _navTabButtons[_activeTabIndex];
+            if (targetBtn != null && targetBtn.ActualWidth > 0)
+            {
+                ApplyDockIndicatorPosition(animate);
+                return;
+            }
             Dispatcher.BeginInvoke(new Action(delegate
             {
-                try
-                {
-                    Button targetBtn = _navTabButtons[_activeTabIndex];
-                    if (targetBtn == null || targetBtn.ActualWidth <= 0) return;
-                    Point rel = targetBtn.TransformToAncestor((Visual)_dockIndicatorPill.Parent).Transform(new Point(0, 0));
-                    if (animate)
-                    {
-                        SpringAnimationHelper.AnimateSlideIndicator(_dockIndicatorPill, rel.X, targetBtn.ActualWidth, 340);
-                    }
-                    else
-                    {
-                        _dockIndicatorPill.RenderTransform = new TranslateTransform(rel.X, 0);
-                        _dockIndicatorPill.Width = targetBtn.ActualWidth;
-                    }
-                }
-                catch { }
-            }), System.Windows.Threading.DispatcherPriority.Loaded);
+                ApplyDockIndicatorPosition(animate);
+            }), System.Windows.Threading.DispatcherPriority.Render);
         }
 
         private void AddQuickTask()
@@ -2175,9 +2202,6 @@ namespace DesktopMemo
                 cfg.ServerPort = port;
             }
             cfg.ServerPassword = (_serverPassBox.Text ?? "").Trim();
-            cfg.RemoteSyncEnabled = _remoteSyncBox.IsChecked == true;
-            cfg.RemoteServerUrl = (_remoteUrlBox.Text ?? "").Trim().TrimEnd('/');
-            cfg.RemoteServerPassword = (_remotePassBox.Text ?? "").Trim();
             _controller.ScheduleConfigSave();
         }
 
@@ -2260,20 +2284,20 @@ namespace DesktopMemo
 
                 _serverPortBox.Text = cfg.ServerPort.ToString();
                 _serverPassBox.Text = cfg.ServerPassword ?? "";
-                _remoteSyncBox.IsChecked = cfg.RemoteSyncEnabled;
-                _remoteUrlBox.Text = cfg.RemoteServerUrl ?? "";
-                _remotePassBox.Text = cfg.RemoteServerPassword ?? "";
 
                 if (_autoCheckUpdatesBox != null) _autoCheckUpdatesBox.IsChecked = cfg.AutoCheckUpdates;
                 bool hasCloudLogin = !string.IsNullOrWhiteSpace(cfg.CloudAuthToken) && !string.IsNullOrWhiteSpace(cfg.CloudUserEmail);
                 if (_cloudLoginRow != null) _cloudLoginRow.Visibility = hasCloudLogin ? Visibility.Collapsed : Visibility.Visible;
                 if (_cloudLoggedInPanel != null) _cloudLoggedInPanel.Visibility = hasCloudLogin ? Visibility.Visible : Visibility.Collapsed;
+                if (_cloudWxLoginBtn != null) _cloudWxLoginBtn.Visibility = Visibility.Collapsed;
+                if (_cloudWxManageBtn != null) _cloudWxManageBtn.Visibility = cfg.CloudWeChatBound ? Visibility.Visible : Visibility.Collapsed;
                 if (_cloudAccountInfoText != null && hasCloudLogin)
                 {
                     string nick = string.IsNullOrWhiteSpace(cfg.CloudUserNickname) ? cfg.CloudUserEmail : cfg.CloudUserNickname;
-                    string lastSync = string.IsNullOrWhiteSpace(cfg.CloudLastSyncIso) ? "尚未同步" : cfg.CloudLastSyncIso;
-                    _cloudAccountInfoText.Text = string.Format("✓ 已登录：{0} ({1}) · 同步 v{2} · {3}", nick, cfg.CloudUserEmail, cfg.CloudSyncVersion, lastSync);
+                    string lastSync = string.IsNullOrWhiteSpace(cfg.CloudLastSyncIso) ? "已就绪" : cfg.CloudLastSyncIso;
+                    _cloudAccountInfoText.Text = string.Format("✓ 已登录：{0} ({1}) · 官方自动云同步已永久开启 (gyer.top) · 上次同步：{2}", nick, cfg.CloudUserEmail, lastSync);
                 }
+                _settingsInputsDirty = false;
             }
             finally
             {
@@ -2285,6 +2309,7 @@ namespace DesktopMemo
         {
             AppConfig cfg = _controller.Config;
             ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
+            if (_shadowBackdrop != null) _shadowBackdrop.Background = pal.CardBg;
             if (_outerCard != null) _outerCard.Background = pal.CardBg;
             if (_headerBar != null) _headerBar.Background = pal.HeaderBg;
             if (_chatExtractBtn != null) _chatExtractBtn.Background = pal.SurfaceBg;
@@ -2320,6 +2345,7 @@ namespace DesktopMemo
 
         public void ApplyThemeAndRefreshAll()
         {
+            _settingsInputsDirty = true;
             AppConfig cfg = _controller.Config;
             ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
             UiScaleMetrics scale = ThemeService.GetScaleMetrics(cfg.UiScale, cfg.PanelFontSize);
@@ -2340,6 +2366,7 @@ namespace DesktopMemo
                 }
             }
 
+            if (_shadowBackdrop != null) _shadowBackdrop.Background = pal.CardBg;
             _outerCard.Background = pal.CardBg;
             _outerCard.BorderBrush = pal.Border;
             _headerBar.Background = pal.HeaderBg;
@@ -2362,6 +2389,7 @@ namespace DesktopMemo
             UpdateModeButtonStyle(_modeStickyBtn, cfg.DisplayMode == "sticky", pal, scale);
             UpdateModeButtonStyle(_modeBothBtn, cfg.DisplayMode == "both", pal, scale);
 
+            if (_guideBtn != null) _guideBtn.Foreground = pal.TextPrimary;
             _pinBtn.Foreground = pal.TextPrimary;
             _lockBtn.Foreground = pal.TextPrimary;
             UpdateHeaderButtons();
@@ -2446,6 +2474,7 @@ namespace DesktopMemo
 
         public void RefreshTaskViews()
         {
+            _settingsInputsDirty = true;
             AppData data = _controller.Data;
             AppConfig cfg = _controller.Config;
             ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
@@ -2546,7 +2575,13 @@ namespace DesktopMemo
                 }
             }
 
-            RefreshTimetableView();
+            _scheduleDirty = true;
+            _timetableDirty = true;
+            _stickiesDirty = true;
+            if (_activeTabIndex == 2)
+            {
+                RefreshTimetableView();
+            }
 
             for (int q = 1; q <= 4; q++)
             {
@@ -2577,11 +2612,11 @@ namespace DesktopMemo
                 {
                     panel.Children.Add(new TextBlock
                     {
-                        Text = "暂无此象限待办",
+                        Text = "○ 暂无待办 · 点右上角 + 快速添加",
                         FontFamily = ThemeService.AppFontFamily,
                         FontSize = scale.SmallFontSize + 0.5,
                         Foreground = pal.TextSecondary,
-                        Margin = new Thickness(4, 10, 4, 4)
+                        Margin = new Thickness(4, 12, 4, 4)
                     });
                 }
                 else
@@ -2592,6 +2627,21 @@ namespace DesktopMemo
                     }
                 }
             }
+
+            if (_activeTabIndex == 1)
+            {
+                RebuildScheduleList();
+            }
+        }
+
+        private void RebuildScheduleList()
+        {
+            _scheduleDirty = false;
+            AppData data = _controller.Data;
+            AppConfig cfg = _controller.Config;
+            ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
+            UiScaleMetrics scale = ThemeService.GetScaleMetrics(cfg.UiScale, cfg.PanelFontSize);
+            DateTime now = DateTime.Now;
 
             // Populate Schedule & DDL list
             _scheduleListPanel.Children.Clear();
@@ -2838,6 +2888,7 @@ namespace DesktopMemo
 
         public void RefreshTimetableView()
         {
+            _timetableDirty = false;
             if (_ttWeekGrid == null || _ttWeekTitleText == null) return;
             ThemePalette pal = ThemeService.GetPalette(_controller.Config.PanelTheme, _controller.Config.PanelOpacity);
             UiScaleMetrics scale = ThemeService.GetScaleMetrics(_controller.Config.UiScale, _controller.Config.PanelFontSize);
@@ -3930,6 +3981,7 @@ namespace DesktopMemo
 
         public void RefreshStickiesManagerView()
         {
+            _stickiesDirty = false;
             if (_stickiesListPanel == null) return;
             ThemePalette pal = ThemeService.GetPalette(_controller.Config.PanelTheme, _controller.Config.PanelOpacity);
             UiScaleMetrics scale = ThemeService.GetScaleMetrics(_controller.Config.UiScale, _controller.Config.PanelFontSize);
@@ -4056,7 +4108,7 @@ namespace DesktopMemo
                 {
                     string nick = string.IsNullOrWhiteSpace(cfg.CloudUserNickname) ? cfg.CloudUserEmail : cfg.CloudUserNickname;
                     if (nick.Length > 10) nick = nick.Substring(0, 10) + "…";
-                    _headerAccountBtn.Content = "☁ " + nick;
+                    _headerAccountBtn.Content = "● " + nick;
                     _headerAccountBtn.Background = pal.SurfaceBg;
                     _headerAccountBtn.Foreground = pal.TextPrimary;
                     _headerAccountBtn.BorderBrush = pal.Border;

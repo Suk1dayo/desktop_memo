@@ -56,6 +56,10 @@
     undoSnapshot: null,
     undoTimer: null,
     syncing: false,
+    authTab: 'email',
+    wxTicket: '',
+    wxPollTimer: 0,
+    wxStatus: '',
   };
 
   function $(id) {
@@ -254,22 +258,29 @@
   }
 
   function setupDialogs() {
+    const isOutside = (e, dlg) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+
     document.querySelectorAll('dialog').forEach((dlg) => {
       dlg.addEventListener('cancel', (ev) => {
         ev.preventDefault();
         closeTopLayer(dlg);
       });
 
+      dlg.addEventListener('close', () => {
+        dlg.returnValue = '';
+        if (dlg.id === 'wsAuthDialog') stopWsWxPoll();
+      });
+
       if (!('closedBy' in HTMLDialogElement.prototype)) {
-        dlg.addEventListener('click', (event) => {
-          if (event.target !== dlg) return;
-          const rect = dlg.getBoundingClientRect();
-          const inside =
-            rect.top <= event.clientY &&
-            event.clientY <= rect.top + rect.height &&
-            rect.left <= event.clientX &&
-            event.clientX <= rect.left + rect.width;
-          if (!inside) closeTopLayer(dlg);
+        let pressedOutside = false;
+        dlg.addEventListener('pointerdown', (e) => {
+          pressedOutside = isOutside(e, dlg);
+        });
+        dlg.addEventListener('pointerup', (e) => {
+          if (pressedOutside && isOutside(e, dlg)) closeTopLayer(dlg);
         });
       }
     });
@@ -356,7 +367,7 @@
       state.aiConfig = cfgResp.config || {};
       state.hasApiKey = Boolean(cfgResp.hasApiKey);
       state.maskedApiKey = cfgResp.maskedApiKey || '';
-      setSyncBadge(`已同步 · v${state.syncVersion}`);
+      setSyncBadge('云端已同步');
       renderAll();
       if (showSuccessToast) showToast('已与云端保持最新同步', 'ok');
     } catch (e) {
@@ -383,7 +394,7 @@
       state.syncVersion = Number(resp.syncVersion || state.syncVersion + 1);
       state.data = normalizeData(resp.data);
       state.deletedIds = Array.isArray(resp.deletedIds) ? resp.deletedIds : [];
-      setSyncBadge(`已同步 · v${state.syncVersion}`);
+      setSyncBadge('云端已同步');
       renderAll();
       if (notice) showToast(notice, 'ok');
     } catch (e) {
@@ -895,21 +906,167 @@
     });
   }
 
+  function stopWsWxPoll() {
+    if (state.wxPollTimer) {
+      clearTimeout(state.wxPollTimer);
+      state.wxPollTimer = 0;
+    }
+  }
+
+  function switchWsAuthTab(tab) {
+    state.authTab = tab === 'wechat' ? 'wechat' : 'email';
+    document.querySelectorAll('[data-ws-auth-tab]').forEach((btn) => {
+      const active = btn.dataset.wsAuthTab === state.authTab;
+      btn.setAttribute('aria-selected', String(active));
+      btn.classList.toggle('active', active);
+    });
+    const loginForm = $('wsLoginForm');
+    const wxPanel = $('wsWechatPanel');
+    if (loginForm) {
+      if (state.authTab === 'email') loginForm.removeAttribute('hidden');
+      else loginForm.setAttribute('hidden', '');
+    }
+    if (wxPanel) {
+      if (state.authTab === 'wechat') wxPanel.removeAttribute('hidden');
+      else wxPanel.setAttribute('hidden', '');
+    }
+    if (state.authTab === 'wechat') {
+      startWsWeChatQr();
+    } else {
+      stopWsWxPoll();
+    }
+  }
+
+  async function startWsWeChatQr() {
+    stopWsWxPoll();
+    state.wxTicket = '';
+    state.wxStatus = '';
+    const img = $('wsWxQrImg');
+    const ph = $('wsWxQrPlaceholder');
+    const bindBox = $('wsWxBindBox');
+    const statusEl = $('wsWxQrStatus');
+    if (bindBox) bindBox.classList.add('hidden');
+    if (img) img.classList.add('hidden');
+    if (ph) {
+      ph.textContent = '正在生成小程序码...';
+      ph.classList.remove('hidden');
+    }
+    if (statusEl) statusEl.textContent = '正在加载微信小程序登录码...';
+
+    try {
+      const resp = await apiJson('/api/auth/wechat/qr/create', {
+        method: 'POST',
+        body: JSON.stringify({ purpose: 'login', clientType: 'workspace' }),
+      });
+      if (state.authTab !== 'wechat') return;
+      state.wxTicket = resp.ticket || '';
+      if (img && resp.qrImageDataUrl) {
+        img.src = resp.qrImageDataUrl;
+        img.classList.remove('hidden');
+      }
+      if (ph) ph.classList.add('hidden');
+      if (statusEl) statusEl.textContent = '请使用微信扫描上方小程序码登录';
+      scheduleWsWxPoll();
+    } catch (e) {
+      if (ph) {
+        ph.textContent = '暂不可用';
+        ph.classList.remove('hidden');
+      }
+      if (statusEl) statusEl.textContent = e.message || '获取二维码失败';
+    }
+  }
+
+  function scheduleWsWxPoll(delayMs = 2000) {
+    stopWsWxPoll();
+    if (!state.wxTicket || state.authTab !== 'wechat' || state.user) return;
+    if (document.visibilityState === 'hidden') return;
+    state.wxPollTimer = setTimeout(pollWsWxOnce, delayMs);
+  }
+
+  async function pollWsWxOnce() {
+    state.wxPollTimer = 0;
+    if (!state.wxTicket || state.authTab !== 'wechat' || state.user) return;
+    const statusEl = $('wsWxQrStatus');
+    try {
+      const resp = await apiJson(`/api/auth/wechat/qr/poll?ticket=${encodeURIComponent(state.wxTicket)}`, {
+        method: 'GET',
+      });
+      state.wxStatus = resp.status || '';
+      if (resp.status === 'pending') {
+        scheduleWsWxPoll(2000);
+        return;
+      }
+      if (resp.status === 'scanned') {
+        if (statusEl) statusEl.textContent = '✓ 已扫码，请在手机微信上点击确认';
+        scheduleWsWxPoll(1500);
+        return;
+      }
+      if (resp.status === 'needs_bind') {
+        if (statusEl) statusEl.textContent = '扫码成功，请绑定已有邮箱账号或直接新建账号';
+        if ($('wsWxBindBox')) $('wsWxBindBox').classList.remove('hidden');
+        return;
+      }
+      if (resp.status === 'confirmed' && resp.user) {
+        stopWsWxPoll();
+        showAuthenticatedUi(resp.user);
+        await pullAllCloudState(false);
+        return;
+      }
+      if (resp.status === 'expired' || resp.status === 'consumed') {
+        stopWsWxPoll();
+        if (statusEl) statusEl.textContent = '二维码已失效，请点击刷新重试';
+        return;
+      }
+      scheduleWsWxPoll(2200);
+    } catch {
+      scheduleWsWxPoll(3000);
+    }
+  }
+
+  function dismissBootMask() {
+    const mask = $('wsBootMask');
+    if (!mask || mask.classList.contains('hidden')) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      mask.classList.add('hidden');
+      return;
+    }
+    mask.classList.add('is-leaving');
+    const finish = () => mask.classList.add('hidden');
+    if (mask.getAnimations && mask.getAnimations().length > 0) {
+      mask.addEventListener('transitionend', finish, { once: true });
+      setTimeout(finish, 420);
+    } else {
+      finish();
+    }
+  }
+
   function showAuthenticatedUi(user) {
+    stopWsWxPoll();
     state.user = user;
-    $('wsBootMask').classList.add('hidden');
-    $('wsAuthGate').classList.add('hidden');
+    dismissBootMask();
+    if ($('wsGuestView')) $('wsGuestView').classList.add('hidden');
+    closeTopLayer($('wsAuthDialog'));
+    closeTopLayer($('wsMobileMenuDialog'));
     $('wsApp').classList.remove('hidden');
     $('wsUserName').textContent = user.nickname || user.email;
     $('wsUserEmail').textContent = user.email;
     $('wsAdminLink').classList.toggle('hidden', !user.isAdmin);
+    if ($('wsMobUserName')) $('wsMobUserName').textContent = user.nickname || user.email;
+    if ($('wsMobUserEmail')) $('wsMobUserEmail').textContent = user.email;
+    if ($('wsMobAdminLink')) $('wsMobAdminLink').classList.toggle('hidden', !user.isAdmin);
   }
 
   function showUnauthenticatedUi() {
     state.user = null;
-    $('wsBootMask').classList.add('hidden');
+    dismissBootMask();
     $('wsApp').classList.add('hidden');
-    $('wsAuthGate').classList.remove('hidden');
+    closeTopLayer($('wsMobileMenuDialog'));
+    if ($('wsGuestView')) $('wsGuestView').classList.remove('hidden');
+    const authDlg = $('wsAuthDialog');
+    if (authDlg && !authDlg.open) {
+      switchWsAuthTab('email');
+      authDlg.showModal();
+    }
   }
 
   function renderExtractCandidates() {
@@ -989,6 +1146,92 @@
     document.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+
+    document.querySelectorAll('[data-ws-auth-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchWsAuthTab(btn.dataset.wsAuthTab));
+    });
+    document.addEventListener('visibilitychange', () => {
+      const authDlg = $('wsAuthDialog');
+      if (document.visibilityState === 'hidden') {
+        stopWsWxPoll();
+      } else if (!state.user && authDlg && authDlg.open && state.authTab === 'wechat' && state.wxTicket && (state.wxStatus === 'pending' || state.wxStatus === 'scanned' || !state.wxStatus)) {
+        scheduleWsWxPoll(400);
+      }
+    });
+    if ($('wsOpenLoginModalBtn')) {
+      $('wsOpenLoginModalBtn').addEventListener('click', () => {
+        const authDlg = $('wsAuthDialog');
+        if (authDlg && !authDlg.open) {
+          switchWsAuthTab('email');
+          authDlg.showModal();
+        }
+      });
+    }
+    if ($('wsMobileMenuBtn')) {
+      $('wsMobileMenuBtn').addEventListener('click', () => {
+        const mobDlg = $('wsMobileMenuDialog');
+        if (mobDlg && !mobDlg.open) mobDlg.showModal();
+      });
+    }
+    if ($('wsMobAiSortBtn')) {
+      $('wsMobAiSortBtn').addEventListener('click', async () => {
+        await closeTopLayer($('wsMobileMenuDialog'));
+        $('wsAiSortBtn').click();
+      });
+    }
+    if ($('wsMobAiConfigBtn')) {
+      $('wsMobAiConfigBtn').addEventListener('click', async () => {
+        await closeTopLayer($('wsMobileMenuDialog'));
+        openAiConfigDialog();
+      });
+    }
+    if ($('wsMobLogoutBtn')) {
+      $('wsMobLogoutBtn').addEventListener('click', () => $('wsLogoutBtn').click());
+    }
+    if ($('wsWxRefreshBtn')) {
+      $('wsWxRefreshBtn').addEventListener('click', () => startWsWeChatQr());
+    }
+    if ($('wsWxBindForm')) {
+      $('wsWxBindForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        try {
+          const resp = await apiJson('/api/auth/wechat/complete-bind', {
+            method: 'POST',
+            body: JSON.stringify({
+              ticket: state.wxTicket,
+              mode: 'existing',
+              email: $('wsWxBindEmail').value.trim(),
+              password: $('wsWxBindPassword').value,
+            }),
+          });
+          if (resp.user) {
+            showAuthenticatedUi(resp.user);
+            await pullAllCloudState(false);
+          }
+        } catch (e) {
+          if ($('wsWxQrStatus')) $('wsWxQrStatus').textContent = e.message;
+        }
+      });
+    }
+    if ($('wsWxCreateBtn')) {
+      $('wsWxCreateBtn').addEventListener('click', async () => {
+        try {
+          const resp = await apiJson('/api/auth/wechat/complete-bind', {
+            method: 'POST',
+            body: JSON.stringify({
+              ticket: state.wxTicket,
+              mode: 'create',
+            }),
+          });
+          if (resp.user) {
+            showAuthenticatedUi(resp.user);
+            await pullAllCloudState(false);
+          }
+        } catch (e) {
+          if ($('wsWxQrStatus')) $('wsWxQrStatus').textContent = e.message;
+        }
+      });
+    }
 
     $('wsLoginForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -1428,6 +1671,16 @@
     initThemeControls();
     setupDialogs();
     bindEvents();
+
+    try {
+      const meta = await apiJson('/api/site-meta', { method: 'GET' });
+      const wxOn = Boolean(meta && meta.wechatLogin && meta.wechatLogin.enabled);
+      if ($('wsAuthTabsBar')) {
+        $('wsAuthTabsBar').classList.toggle('hidden', !wxOn);
+      }
+    } catch {
+      // ignore site-meta check failures
+    }
 
     try {
       const me = await apiJson('/api/auth/me', { method: 'GET' });

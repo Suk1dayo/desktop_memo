@@ -214,6 +214,39 @@
               </label>
             </div>
           </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+          <h4 style="margin:0 0 10px;font-size:14px;">微信小程序扫码登录（个人主体推荐）</h4>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="profWxMiniAppId">小程序 AppID</label>
+              <input id="profWxMiniAppId" type="text" placeholder="wx1234567890abcdef">
+            </div>
+            <div class="field">
+              <label for="profWxMiniAppSecret">小程序 AppSecret（留空不改）</label>
+              <input id="profWxMiniAppSecret" type="password" autocomplete="off" placeholder="留空表示保持原有 AppSecret">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="profWxMiniPage">小程序确认页路径</label>
+              <input id="profWxMiniPage" type="text" placeholder="pages/qr-login/index">
+            </div>
+            <div class="field">
+              <label for="profWxMiniEnvVersion">小程序码目标版本</label>
+              <select id="profWxMiniEnvVersion" class="brand-select">
+                <button><selectedcontent></selectedcontent></button>
+                <option value="release">正式版 (release)</option>
+                <option value="trial">体验版 (trial)</option>
+                <option value="develop">开发版 (develop)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field checkbox-field" style="margin-bottom:10px;">
+            <label class="checkbox-label">
+              <input id="profWxMiniEnabled" type="checkbox">
+              <span>启用微信小程序扫码登录与账号绑定</span>
+            </label>
+          </div>
           <div class="form-actions">
             <span id="profSaveFeedback" class="feedback-inline" role="status"></span>
             <button type="submit" class="btn btn-primary">保存到 site_profile.json</button>

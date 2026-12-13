@@ -7,10 +7,17 @@
   const state = {
     siteMeta: null,
     user: null,
+    wechatBinding: null,
     activeTab: 'login',
     captchas: { reg: '', reset: '' },
     cooldownTimers: { register: 0, reset: 0 },
     hasStoredApiKey: false,
+    wx: {
+      ticket: '',
+      purpose: 'login',
+      pollTimer: 0,
+      pendingStatus: '',
+    },
   };
 
   function $(id) {
@@ -327,6 +334,12 @@
       }
 
       const reviewOn = Boolean(meta.reviewMode);
+      const wxEnabled = Boolean(meta.wechatLogin && meta.wechatLogin.enabled);
+      if ($('tabWechatBtn')) $('tabWechatBtn').classList.toggle('hidden', !wxEnabled);
+      if ($('wxBindingCard')) {
+        const hasBound = Boolean(state.wechatBinding && state.wechatBinding.bound);
+        $('wxBindingCard').classList.toggle('hidden', !wxEnabled && !hasBound);
+      }
       if ($('reviewNoticeBanner')) $('reviewNoticeBanner').classList.toggle('hidden', !reviewOn);
       if ($('headerAuthArea')) $('headerAuthArea').classList.toggle('hidden', reviewOn);
       if ($('heroAuthBtn')) $('heroAuthBtn').classList.toggle('hidden', reviewOn);
@@ -435,12 +448,123 @@
     }
   }
 
-  function switchAuthTab(tab) {
+  function stopWxQrPolling() {
+    if (state.wx.pollTimer) {
+      clearTimeout(state.wx.pollTimer);
+      state.wx.pollTimer = 0;
+    }
+  }
+
+  function setWxQrStatus(text, tone = '') {
+    const el = $('wxQrStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.className = tone ? `wx-qr-status ${tone}` : 'wx-qr-status';
+  }
+
+  async function startWeChatQrSession(purpose = 'login') {
+    stopWxQrPolling();
+    state.wx.purpose = purpose === 'bind' ? 'bind' : 'login';
+    state.wx.ticket = '';
+    state.wx.pendingStatus = '';
+
+    const img = $('wxQrImg');
+    const ph = $('wxQrPlaceholder');
+    const bindBox = $('wxNeedsBindBox');
+    if (bindBox) bindBox.classList.add('hidden');
+    if (img) img.classList.add('hidden');
+    if (ph) {
+      ph.textContent = '正在加载小程序码...';
+      ph.classList.remove('hidden');
+    }
+    setWxQrStatus(state.wx.purpose === 'bind' ? '正在生成微信绑定二维码...' : '正在加载微信小程序登录码...');
+
+    try {
+      const res = await apiFetch('/api/auth/wechat/qr/create', {
+        method: 'POST',
+        body: JSON.stringify({ purpose: state.wx.purpose, clientType: 'web' }),
+      });
+      if (state.activeTab !== 'wechat') return;
+      state.wx.ticket = res.ticket || '';
+      if (img && res.qrImageDataUrl) {
+        img.src = res.qrImageDataUrl;
+        img.classList.remove('hidden');
+      }
+      if (ph) ph.classList.add('hidden');
+      setWxQrStatus(state.wx.purpose === 'bind' ? '请使用微信扫码确认绑定到当前账号' : '请使用微信扫描上方小程序码登录');
+      scheduleWxPoll();
+    } catch (err) {
+      if (ph) {
+        ph.textContent = err.code === 'WECHAT_NOT_CONFIGURED' ? '暂未启用' : '加载失败';
+        ph.classList.remove('hidden');
+      }
+      setWxQrStatus(err.message || '获取二维码失败', 'error');
+    }
+  }
+
+  function scheduleWxPoll(delayMs = 2000) {
+    stopWxQrPolling();
+    if (!state.wx.ticket || state.activeTab !== 'wechat') return;
+    const dlg = $('authDialog');
+    if (!dlg || !dlg.open) return;
+    if (document.visibilityState === 'hidden') return;
+    state.wx.pollTimer = setTimeout(pollWeChatQrOnce, delayMs);
+  }
+
+  async function pollWeChatQrOnce() {
+    state.wx.pollTimer = 0;
+    if (!state.wx.ticket || state.activeTab !== 'wechat') return;
+    const dlg = $('authDialog');
+    if (!dlg || !dlg.open) return;
+
+    try {
+      const res = await apiFetch(`/api/auth/wechat/qr/poll?ticket=${encodeURIComponent(state.wx.ticket)}`);
+      state.wx.pendingStatus = res.status || '';
+      if (res.status === 'pending') {
+        scheduleWxPoll(2000);
+        return;
+      }
+      if (res.status === 'scanned') {
+        setWxQrStatus('✓ 已扫码，请在手机微信上点击确认', 'ok');
+        scheduleWxPoll(1500);
+        return;
+      }
+      if (res.status === 'needs_bind') {
+        setWxQrStatus('扫码成功，请完成账号绑定', 'ok');
+        if ($('wxNeedsBindHint')) {
+          $('wxNeedsBindHint').textContent = res.wxNickname
+            ? `已识别微信「${res.wxNickname}」，首次登录请绑定已有邮箱账号或直接新建账号：`
+            : '微信扫码成功，首次登录请绑定已有邮箱账号或直接新建账号：';
+        }
+        if ($('wxNeedsBindBox')) $('wxNeedsBindBox').classList.remove('hidden');
+        return;
+      }
+      if (res.status === 'confirmed') {
+        stopWxQrPolling();
+        setWxQrStatus(res.purpose === 'bind' ? '✓ 微信绑定成功' : '✓ 登录成功，正在进入...', 'ok');
+        await closeTopLayer(dlg);
+        await refreshSessionAndDashboard();
+        return;
+      }
+      if (res.status === 'expired' || res.status === 'consumed') {
+        stopWxQrPolling();
+        setWxQrStatus('二维码已失效，请点击刷新重试', 'error');
+        return;
+      }
+      scheduleWxPoll(2200);
+    } catch {
+      scheduleWxPoll(3000);
+    }
+  }
+
+  function switchAuthTab(tab, options = {}) {
     state.activeTab = tab;
     const dialog = $('authDialog');
     if (!dialog) return;
+    const purpose = options.purpose === 'bind' ? 'bind' : 'login';
     const titleMap = {
       login: '登录 DesktopMemo 云端账号',
+      wechat: purpose === 'bind' ? '微信扫码绑定到当前账号' : '微信小程序扫码登录',
       register: '注册 DesktopMemo 账号',
       reset: '找回 / 重置密码',
     };
@@ -453,17 +577,30 @@
     $('loginForm').classList.toggle('hidden', tab !== 'login');
     $('registerForm').classList.toggle('hidden', tab !== 'register');
     $('resetForm').classList.toggle('hidden', tab !== 'reset');
+    const wxPanel = $('wechatLoginPanel');
+    if (wxPanel) {
+      if (tab === 'wechat') {
+        wxPanel.removeAttribute('hidden');
+      } else {
+        wxPanel.setAttribute('hidden', '');
+      }
+    }
     showAlert($('authGlobalFeedback'), '');
 
+    if (tab === 'wechat') {
+      startWeChatQrSession(purpose);
+    } else {
+      stopWxQrPolling();
+    }
     if (tab === 'register' && !state.captchas.reg) refreshCaptcha('reg');
     if (tab === 'reset' && !state.captchas.reset) refreshCaptcha('reset');
   }
 
-  function openAuthDialog(tab = 'login') {
-    if (state.siteMeta && state.siteMeta.reviewMode) return;
-    switchAuthTab(tab);
+  function openAuthDialog(tab = 'login', options = {}) {
+    if (state.siteMeta && state.siteMeta.reviewMode && options.purpose !== 'bind') return;
     const dlg = $('authDialog');
     if (dlg && !dlg.open) dlg.showModal();
+    switchAuthTab(tab, options);
   }
 
   function startCooldown(btn, purpose, seconds) {
@@ -504,6 +641,7 @@
 
   function updateAuthUi(mePayload) {
     state.user = mePayload ? mePayload.user : null;
+    state.wechatBinding = mePayload ? mePayload.wechatBinding : null;
     const loggedIn = Boolean(state.user);
 
     if ($('openLoginBtn')) $('openLoginBtn').classList.toggle('hidden', loggedIn);
@@ -525,9 +663,30 @@
       $('heroAuthBtn').textContent = loggedIn ? '进入云端配置中心' : '登录并管理云端配置';
     }
 
+    if ($('wxBindingCard')) {
+      const wxOn = Boolean(state.siteMeta && state.siteMeta.wechatLogin && state.siteMeta.wechatLogin.enabled);
+      const bound = Boolean(state.wechatBinding && state.wechatBinding.bound);
+      $('wxBindingCard').classList.toggle('hidden', !wxOn && !bound);
+    }
+
+    if ($('wxBindingStatusText')) {
+      const bound = Boolean(state.wechatBinding && state.wechatBinding.bound);
+      const wxNick = (state.wechatBinding && state.wechatBinding.nickname) || '微信用户';
+      $('wxBindingStatusText').textContent = bound
+        ? `✓ 已绑定微信（${wxNick}），可直接微信扫码快捷登录。`
+        : '当前未绑定微信，绑定后可在网页与电脑端直接扫码登录。';
+      if ($('wxBindStartBtn')) {
+        $('wxBindStartBtn').textContent = bound ? '换绑微信' : '扫码绑定微信';
+      }
+      if ($('wxUnbindBtn')) {
+        const isSyntheticWxOnly = Boolean(state.user && String(state.user.email || '').endsWith('@wechat.desktopmemo.local'));
+        $('wxUnbindBtn').classList.toggle('hidden', !bound || isSyntheticWxOnly);
+      }
+    }
+
     if (mePayload && mePayload.syncSummary) {
       const s = mePayload.syncSummary;
-      if ($('statSyncVersion')) $('statSyncVersion').textContent = `v${s.syncVersion || 0}`;
+      if ($('statSyncVersion')) $('statSyncVersion').textContent = (s.syncVersion || 0) > 0 ? '已同步' : '待同步';
       if ($('statTasks')) $('statTasks').textContent = String(s.taskCount || 0);
       if ($('statStickies')) $('statStickies').textContent = String(s.stickyCount || 0);
       if ($('statCourses')) $('statCourses').textContent = String(s.courseCount || 0);
@@ -581,6 +740,75 @@
       });
     }
     if ($('closeAuthDialogBtn')) $('closeAuthDialogBtn').addEventListener('click', () => closeTopLayer(authDialog));
+    if (authDialog) {
+      authDialog.addEventListener('close', () => stopWxQrPolling());
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        stopWxQrPolling();
+      } else if (authDialog && authDialog.open && state.activeTab === 'wechat' && state.wx.ticket && (state.wx.pendingStatus === 'pending' || state.wx.pendingStatus === 'scanned' || !state.wx.pendingStatus)) {
+        scheduleWxPoll(400);
+      }
+    });
+    if ($('wxQrRefreshBtn')) {
+      $('wxQrRefreshBtn').addEventListener('click', () => startWeChatQrSession(state.wx.purpose));
+    }
+    if ($('wxBindStartBtn')) {
+      $('wxBindStartBtn').addEventListener('click', () => openAuthDialog('wechat', { purpose: 'bind' }));
+    }
+    if ($('wxUnbindBtn')) {
+      $('wxUnbindBtn').addEventListener('click', async () => {
+        if (!window.confirm('确定解除当前账号的微信绑定吗？')) return;
+        try {
+          await apiFetch('/api/auth/wechat/unbind', { method: 'POST', body: '{}' });
+          await refreshSessionAndDashboard();
+        } catch (err) {
+          if ($('wxBindingStatusText')) $('wxBindingStatusText').textContent = err.message;
+        }
+      });
+    }
+    if ($('wxBindExistingForm')) {
+      $('wxBindExistingForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!e.target.reportValidity()) return;
+        showAlert($('authGlobalFeedback'), '');
+        try {
+          await apiFetch('/api/auth/wechat/complete-bind', {
+            method: 'POST',
+            body: JSON.stringify({
+              ticket: state.wx.ticket,
+              mode: 'existing',
+              email: $('wxBindEmail').value.trim(),
+              password: $('wxBindPassword').value,
+            }),
+          });
+          stopWxQrPolling();
+          await closeTopLayer(authDialog);
+          await refreshSessionAndDashboard();
+        } catch (err) {
+          showAlert($('authGlobalFeedback'), err.message, 'error');
+        }
+      });
+    }
+    if ($('wxCreateAccountBtn')) {
+      $('wxCreateAccountBtn').addEventListener('click', async () => {
+        showAlert($('authGlobalFeedback'), '');
+        try {
+          await apiFetch('/api/auth/wechat/complete-bind', {
+            method: 'POST',
+            body: JSON.stringify({
+              ticket: state.wx.ticket,
+              mode: 'create',
+            }),
+          });
+          stopWxQrPolling();
+          await closeTopLayer(authDialog);
+          await refreshSessionAndDashboard();
+        } catch (err) {
+          showAlert($('authGlobalFeedback'), err.message, 'error');
+        }
+      });
+    }
     if ($('closeDeleteDialogBtn')) $('closeDeleteDialogBtn').addEventListener('click', () => closeTopLayer(deleteDialog));
     if ($('cancelDeleteBtn')) $('cancelDeleteBtn').addEventListener('click', () => closeTopLayer(deleteDialog));
     if ($('openDeleteAccountBtn')) {
@@ -735,7 +963,7 @@
             }),
           });
           state.hasStoredApiKey = Boolean(res.hasApiKey);
-          setInlineFeedback(fb, `已加密保存（v${res.configVersion}）`, 'ok');
+          setInlineFeedback(fb, '已加密保存', 'ok');
           await loadCloudConfigForm();
         } catch (err) {
           setInlineFeedback(fb, err.message, 'error');
@@ -797,10 +1025,41 @@
     }
   }
 
+  function runOpeningCurtainOnce() {
+    const curtain = $('dmIntroOverlay');
+    if (!curtain) return;
+    try {
+      if (sessionStorage.getItem('dm_v3_intro_seen') === '1') return;
+      sessionStorage.setItem('dm_v3_intro_seen', '1');
+    } catch {
+      return;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    curtain.classList.remove('hidden');
+    let closed = false;
+    const hideNow = () => {
+      if (closed) return;
+      closed = true;
+      curtain.classList.add('is-leaving');
+      const done = () => curtain.classList.add('hidden');
+      if (curtain.getAnimations && curtain.getAnimations().length > 0) {
+        curtain.addEventListener('transitionend', done, { once: true });
+        setTimeout(done, 420);
+      } else {
+        setTimeout(done, 340);
+      }
+    };
+    curtain.addEventListener('click', hideNow, { once: true });
+    setTimeout(hideNow, 650);
+  }
+
   async function boot() {
     initThemeControls();
     initPasswordToggles();
     initFormValidationAccessibility();
+    runOpeningCurtainOnce();
     await loadSiteMeta();
     await loadDedicatedDownloadPage();
     if ($('logoutBtn')) {

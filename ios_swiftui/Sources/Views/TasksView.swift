@@ -138,19 +138,16 @@ struct TasksView: View {
                     Button {
                         _Concurrency.Task { await store.pullRemote() }
                     } label: {
-                        HStack(spacing: 4) {
-                            if store.syncing {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "arrow.triangle.2.circlepath")
-                            }
-                            Text("v\(store.syncVersion)")
-                                .font(.caption.monospacedDigit())
+                        if store.syncing {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
                         }
-                        .foregroundStyle(Theme.secondaryInk)
                     }
+                    .foregroundStyle(Theme.secondaryInk)
                     .disabled(store.syncing)
+                    .accessibilityLabel("立即同步")
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {

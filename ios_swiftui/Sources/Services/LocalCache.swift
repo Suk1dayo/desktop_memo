@@ -14,7 +14,7 @@ enum LocalCache {
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if !clean.isEmpty { return clean }
         }
-        return "http://62.234.140.206"
+        return "https://gyer.top"
     }()
 
     private static var cacheFileUrl: URL? {

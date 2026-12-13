@@ -29,7 +29,11 @@
 
 ---
 
-## 三、HTTPS 域名反代参考
+## 三、HTTPS 域名反代参考（推荐 Caddy 一键开启）
 
-- **Caddy（自动 HTTPS 证书，推荐）**：参考 `deploy/Caddyfile.example`（注意已预留 25MB/可调大至 100MB 上传限制：如后台上传大安装包请将 `max_size` 设为 `110MB`）。
-- **Nginx**：参考 `deploy/nginx.conf.example`（如需上传大安装包，将 `client_max_body_size` 设为 `110M`）。
+- **一键启用 Caddy HTTPS（Windows Server 推荐）**：
+  1. 先到云服务器控制台（如腾讯云安全组）放行入站 **TCP 80** 与 **TCP 443**；
+  2. 右键「以管理员身份运行」`server_v3\deploy\enable_https_caddy.bat`，按提示确认域名（默认 `gyer.top`）与通知邮箱，脚本会自动把 Node 服务切换到 `127.0.0.1:8780`、下载安装 Caddy、申请并永久自动续期免费 HTTPS 证书，同时配置防火墙与开机自启；
+  3. 如需改用已下载的手动 Nginx 证书（`*.pem` + `*.key`），可在向导提示输入手动证书路径，或命令行传入 `-CertFile` 与 `-KeyFile`。
+- **Caddy 手动配置参考**：[deploy/Caddyfile.example](deploy/Caddyfile.example)（已预留 110MB 安装包上传限制）。
+- **Nginx**：参考 [deploy/nginx.conf.example](deploy/nginx.conf.example)（如需上传大安装包，将 `client_max_body_size` 设为 `110M`）。

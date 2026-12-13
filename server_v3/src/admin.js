@@ -119,6 +119,7 @@ async function handleAdminRoute(req, res, ctx, pathname, readJsonBody, sendJson,
     const admin = ctx.config.admin || {};
     const filing = ctx.config.filing || {};
     const rel = ctx.config.releases || {};
+    const wx = ctx.config.wechatMini || {};
 
     sendJson(res, 200, {
       ok: true,
@@ -154,8 +155,17 @@ async function handleAdminRoute(req, res, ctx, pathname, readJsonBody, sendJson,
           fromName: smtp.fromName || '',
           fromEmail: smtp.fromEmail || '',
         },
+        wechatMini: {
+          enabled: Boolean(wx.enabled),
+          appId: wx.appId || '',
+          appSecret: wx.appSecret ? KEEP_EXISTING_SMTP_PASS : '',
+          hasAppSecret: Boolean(wx.appSecret),
+          loginPage: wx.loginPage || 'pages/qr-login/index',
+          envVersion: ['release', 'trial', 'develop'].includes(wx.envVersion) ? wx.envVersion : 'release',
+          checkPath: Boolean(wx.checkPath),
+        },
         releases: {
-          latestVersion: rel.latestVersion || 'V3beta1',
+          latestVersion: rel.latestVersion || 'v3.10',
           githubReleasesUrl: rel.githubReleasesUrl || 'https://github.com/Suk1dayo/desktop_memo/releases',
           releaseNotes: rel.releaseNotes || '',
         },
@@ -223,6 +233,28 @@ async function handleAdminRoute(req, res, ctx, pathname, readJsonBody, sendJson,
       if (body.smtp.fromEmail !== undefined) ctx.config.smtp.fromEmail = String(body.smtp.fromEmail || '').trim();
       if (body.smtp.pass !== undefined && body.smtp.pass !== KEEP_EXISTING_SMTP_PASS && body.smtp.pass !== '') {
         ctx.config.smtp.pass = String(body.smtp.pass);
+      }
+    }
+
+    if (body.wechatMini && typeof body.wechatMini === 'object') {
+      if (!ctx.config.wechatMini) ctx.config.wechatMini = {};
+      if (body.wechatMini.enabled !== undefined) ctx.config.wechatMini.enabled = Boolean(body.wechatMini.enabled);
+      if (body.wechatMini.appId !== undefined) ctx.config.wechatMini.appId = String(body.wechatMini.appId || '').trim();
+      if (body.wechatMini.loginPage !== undefined) {
+        const lp = String(body.wechatMini.loginPage || '').trim().replace(/^\/+/, '');
+        ctx.config.wechatMini.loginPage = lp || 'pages/qr-login/index';
+      }
+      if (body.wechatMini.envVersion !== undefined) {
+        const ev = String(body.wechatMini.envVersion || '').trim();
+        ctx.config.wechatMini.envVersion = ['release', 'trial', 'develop'].includes(ev) ? ev : 'release';
+      }
+      if (body.wechatMini.checkPath !== undefined) ctx.config.wechatMini.checkPath = Boolean(body.wechatMini.checkPath);
+      if (
+        body.wechatMini.appSecret !== undefined &&
+        body.wechatMini.appSecret !== KEEP_EXISTING_SMTP_PASS &&
+        body.wechatMini.appSecret !== ''
+      ) {
+        ctx.config.wechatMini.appSecret = String(body.wechatMini.appSecret).trim();
       }
     }
 

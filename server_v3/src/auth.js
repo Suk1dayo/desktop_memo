@@ -556,9 +556,15 @@ async function handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, 
     ).get(user.id);
     const elevation = getAdminElevation(req, ctx);
     const adminCfg = ctx.config.admin || {};
+    const wxRow = ctx.db.sqlite.prepare(
+      'SELECT nickname, bound_at FROM user_oauth_bindings WHERE user_id = ? AND provider = ?'
+    ).get(user.id, 'wechat_mini');
     sendJson(res, 200, {
       ok: true,
       user: sanitizeUser(user, ctx),
+      wechatBinding: wxRow
+        ? { bound: true, nickname: wxRow.nickname || '微信用户', boundAt: wxRow.bound_at || '' }
+        : { bound: false, nickname: '', boundAt: '' },
       adminUnlocked: Boolean(elevation),
       adminRequirePasswordReauth: adminCfg.requirePasswordReauth !== false,
       adminRequireEmailOtp: Boolean(adminCfg.requireEmailOtp),
@@ -621,6 +627,9 @@ async function handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, 
 module.exports = {
   normalizeEmail,
   isAdminEmail,
+  setSessionCookie,
+  sanitizeUser,
+  issueUserToken,
   getAuthUser,
   getAdminElevation,
   deriveAdminSigningKey,

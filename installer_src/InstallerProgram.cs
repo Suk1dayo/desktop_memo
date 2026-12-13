@@ -30,6 +30,7 @@ namespace DesktopMemo
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
             Win32Native.EnablePerMonitorDpiAwareness();
+            SpringAnimationHelper.InitializeHighRefreshRate();
 
             bool runSelfTest = false;
             bool uninstallMode = false;
@@ -316,6 +317,7 @@ namespace DesktopMemo
         private CheckBox _launchNowBox;
 
         private string _installedExePath = "";
+        private bool _isFreshInstall = true;
 
         public bool DefaultDesktopShortcutChecked { get { return _desktopShortcutBox != null && _desktopShortcutBox.IsChecked == true; } }
         public string DisplayedVersionTag { get { return AppMeta.VersionTag; } }
@@ -676,6 +678,7 @@ namespace DesktopMemo
                         {
                             FileName = _installedExePath,
                             WorkingDirectory = Path.GetDirectoryName(_installedExePath),
+                            Arguments = _isFreshInstall ? "--first-install" : "",
                             UseShellExecute = true
                         });
                     }
@@ -724,6 +727,7 @@ namespace DesktopMemo
             bool wantDesktop = _desktopShortcutBox.IsChecked == true;
             bool wantStartMenu = _startMenuShortcutBox.IsChecked == true;
             bool wantAutoStart = _autoStartBox.IsChecked == true;
+            _isFreshInstall = !File.Exists(Path.Combine(dataDir, "config.json"));
 
             _pageConfig.Visibility = Visibility.Collapsed;
             _pageProgress.Visibility = Visibility.Visible;

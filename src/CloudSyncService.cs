@@ -71,11 +71,47 @@ namespace DesktopMemo
         public bool IsMandatory { get; set; }
     }
 
+    public class WeChatQrCreateResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; }
+        public string ErrorMessage { get; set; }
+        public string Ticket { get; set; }
+        public string Scene { get; set; }
+        public string Purpose { get; set; }
+        public int ExpiresInSeconds { get; set; }
+        public byte[] QrPngBytes { get; set; }
+    }
+
+    public class WeChatQrPollResult
+    {
+        public bool Success { get; set; }
+        public string ErrorMessage { get; set; }
+        public string Status { get; set; }
+        public string Purpose { get; set; }
+        public string Ticket { get; set; }
+        public string WxNickname { get; set; }
+        public string Token { get; set; }
+        public string Email { get; set; }
+        public string Nickname { get; set; }
+        public bool WeChatBound { get; set; }
+        public string WeChatNickname { get; set; }
+    }
+
+    public class WeChatBindingInfo
+    {
+        public bool Success { get; set; }
+        public string ErrorMessage { get; set; }
+        public bool Bound { get; set; }
+        public string Nickname { get; set; }
+        public string BoundAt { get; set; }
+    }
+
     public static class CloudSyncService
     {
         private static readonly HttpClient SharedClient = CreateHttpClient();
         private static readonly Regex VersionRegex = new Regex(
-            @"^\s*[vV]?(\d+(?:\.\d+)*)(?:[._-]?(alpha|beta|rc)[._-]?(\d*))?",
+            @"^\s*[vV]?(\d+(?:\.\d+)*)(?:[._-]?(alpha|beta|rc)[._-]?(\d*))?(?:[\s._-]+([A-Za-z0-9._-]+))?",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static HttpClient CreateHttpClient()
@@ -100,11 +136,13 @@ namespace DesktopMemo
             return s;
         }
 
-        private static void ParseVersionParts(string raw, out int[] nums, out int preRank, out int preNum)
+        private static void ParseVersionParts(string raw, out int[] nums, out int preRank, out int preNum, out int extraRank, out string extraToken)
         {
             nums = new int[] { 0, 0, 0 };
             preRank = 3; // stable
             preNum = 0;
+            extraRank = 0;
+            extraToken = "";
 
             string s = (raw ?? "").Trim();
             if (string.IsNullOrEmpty(s)) return;
@@ -132,6 +170,19 @@ namespace DesktopMemo
                     preNum = pn;
                 }
             }
+
+            if (m.Groups[4].Success && !string.IsNullOrEmpty(m.Groups[4].Value))
+            {
+                extraToken = m.Groups[4].Value.Trim().ToLowerInvariant();
+                if (extraToken == "fix" || extraToken == "fixed" || extraToken == "hotfix" || extraToken == "patch")
+                {
+                    extraRank = 1;
+                }
+                else
+                {
+                    extraRank = 2;
+                }
+            }
         }
 
         public static string NormalizeVersion(string raw)
@@ -139,20 +190,21 @@ namespace DesktopMemo
             int[] nums;
             int preRank;
             int preNum;
-            ParseVersionParts(raw, out nums, out preRank, out preNum);
+            int extraRank;
+            string extraToken;
+            ParseVersionParts(raw, out nums, out preRank, out preNum, out extraRank, out extraToken);
             string baseVer = string.Join(".", nums);
-            if (preRank == 0) return baseVer + "-alpha." + preNum;
-            if (preRank == 1) return baseVer + "-beta." + preNum;
-            if (preRank == 2) return baseVer + "-rc." + preNum;
-            return baseVer;
+            string pre = preRank == 0 ? "-alpha." + preNum : (preRank == 1 ? "-beta." + preNum : (preRank == 2 ? "-rc." + preNum : ""));
+            return string.IsNullOrEmpty(extraToken) ? (baseVer + pre) : (baseVer + pre + "+" + extraToken);
         }
 
         public static int CompareVersions(string a, string b)
         {
             int[] na, nb;
-            int ra, rb, pa, pb;
-            ParseVersionParts(a, out na, out ra, out pa);
-            ParseVersionParts(b, out nb, out rb, out pb);
+            int ra, rb, pa, pb, ea, eb;
+            string ta, tb;
+            ParseVersionParts(a, out na, out ra, out pa, out ea, out ta);
+            ParseVersionParts(b, out nb, out rb, out pb, out eb, out tb);
 
             int len = Math.Max(na.Length, nb.Length);
             for (int i = 0; i < len; i++)
@@ -166,7 +218,9 @@ namespace DesktopMemo
             if (ra < rb) return -1;
             if (pa > pb) return 1;
             if (pa < pb) return -1;
-            return 0;
+            if (ea > eb) return 1;
+            if (ea < eb) return -1;
+            return string.Compare(ta, tb, StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool HasVersionDifference(string serverVersion, string currentVersion)
@@ -355,7 +409,7 @@ namespace DesktopMemo
                         {
                             return "⚠ 配置上传失败：" + GetString(dict, "message", "HTTP " + (int)resp.StatusCode);
                         }
-                        return string.Format("✓ 云端 AI 与偏好配置已加密保存 (v{0})", GetInt(dict, "configVersion", 1));
+                        return "✓ 云端 AI 与偏好配置已加密保存";
                     }
                 }
             }
@@ -535,6 +589,289 @@ namespace DesktopMemo
                 }
             }
             return destPath;
+        }
+
+        private static byte[] DecodeDataUrlBytes(string dataUrl)
+        {
+            if (string.IsNullOrWhiteSpace(dataUrl)) return null;
+            int comma = dataUrl.IndexOf(',');
+            string b64 = comma >= 0 ? dataUrl.Substring(comma + 1) : dataUrl;
+            try
+            {
+                return Convert.FromBase64String(b64.Trim());
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public static async System.Threading.Tasks.Task<bool> FetchWeChatLoginEnabledAsync(string serverUrl)
+        {
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl)) return false;
+            try
+            {
+                using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(4)))
+                using (HttpResponseMessage resp = await SharedClient.GetAsync(baseUrl + "/api/auth/wechat/status", cts.Token))
+                {
+                    if (!resp.IsSuccessStatusCode) return false;
+                    string body = await resp.Content.ReadAsStringAsync();
+                    var ser = CreateSerializer();
+                    var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                    return dict != null && GetBool(dict, "enabled", false);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static async Task<WeChatQrCreateResult> CreateWeChatQrAsync(string serverUrl, string purpose, string authToken)
+        {
+            var res = new WeChatQrCreateResult();
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl))
+            {
+                res.ErrorMessage = "未配置云端服务器地址";
+                return res;
+            }
+            try
+            {
+                var ser = CreateSerializer();
+                string payload = ser.Serialize(new Dictionary<string, object>
+                {
+                    { "purpose", purpose == "bind" ? "bind" : "login" },
+                    { "clientType", "desktop" }
+                });
+                using (var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/api/auth/wechat/qr/create"))
+                {
+                    if (!string.IsNullOrWhiteSpace(authToken))
+                    {
+                        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authToken);
+                    }
+                    req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                    using (HttpResponseMessage resp = await SharedClient.SendAsync(req))
+                    {
+                        string body = await resp.Content.ReadAsStringAsync();
+                        var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            res.ErrorCode = GetString(dict, "error", "");
+                            res.ErrorMessage = GetString(dict, "message", "HTTP " + (int)resp.StatusCode);
+                            return res;
+                        }
+                        res.Success = true;
+                        res.Ticket = GetString(dict, "ticket", "");
+                        res.Scene = GetString(dict, "scene", "");
+                        res.Purpose = GetString(dict, "purpose", "login");
+                        res.ExpiresInSeconds = GetInt(dict, "expiresInSeconds", 300);
+                        res.QrPngBytes = DecodeDataUrlBytes(GetString(dict, "qrImageDataUrl", ""));
+                        return res;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+                return res;
+            }
+        }
+
+        public static async Task<WeChatQrPollResult> PollWeChatQrAsync(string serverUrl, string ticket)
+        {
+            var res = new WeChatQrPollResult();
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrWhiteSpace(ticket))
+            {
+                res.ErrorMessage = "缺少票据或服务器地址";
+                return res;
+            }
+            try
+            {
+                var ser = CreateSerializer();
+                string endpoint = baseUrl + "/api/auth/wechat/qr/poll?ticket=" + Uri.EscapeDataString(ticket.Trim());
+                using (HttpResponseMessage resp = await SharedClient.GetAsync(endpoint))
+                {
+                    string body = await resp.Content.ReadAsStringAsync();
+                    var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                    if (!resp.IsSuccessStatusCode || dict == null)
+                    {
+                        res.ErrorMessage = GetString(dict, "message", "HTTP " + (int)resp.StatusCode);
+                        return res;
+                    }
+                    res.Success = true;
+                    res.Status = GetString(dict, "status", "pending");
+                    res.Purpose = GetString(dict, "purpose", "login");
+                    res.Ticket = GetString(dict, "ticket", ticket);
+                    res.WxNickname = GetString(dict, "wxNickname", "");
+                    res.Token = GetString(dict, "token", "");
+                    var userObj = dict.ContainsKey("user") ? dict["user"] as Dictionary<string, object> : null;
+                    if (userObj != null)
+                    {
+                        res.Email = GetString(userObj, "email", "");
+                        res.Nickname = GetString(userObj, "nickname", "");
+                    }
+                    var wxObj = dict.ContainsKey("wechatBinding") ? dict["wechatBinding"] as Dictionary<string, object> : null;
+                    if (wxObj != null)
+                    {
+                        res.WeChatBound = GetBool(wxObj, "bound", false);
+                        res.WeChatNickname = GetString(wxObj, "nickname", "");
+                    }
+                    return res;
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+                return res;
+            }
+        }
+
+        public static async Task<WeChatQrPollResult> CompleteWeChatBindAsync(
+            string serverUrl,
+            string ticket,
+            string mode,
+            string email,
+            string password,
+            string nickname)
+        {
+            var res = new WeChatQrPollResult();
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrWhiteSpace(ticket))
+            {
+                res.ErrorMessage = "缺少票据或服务器地址";
+                return res;
+            }
+            try
+            {
+                var ser = CreateSerializer();
+                var payloadObj = new Dictionary<string, object>
+                {
+                    { "ticket", ticket.Trim() },
+                    { "mode", mode == "create" ? "create" : "existing" },
+                    { "email", (email ?? "").Trim() },
+                    { "password", password ?? "" },
+                    { "nickname", (nickname ?? "").Trim() }
+                };
+                using (var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/api/auth/wechat/complete-bind"))
+                {
+                    req.Content = new StringContent(ser.Serialize(payloadObj), Encoding.UTF8, "application/json");
+                    using (HttpResponseMessage resp = await SharedClient.SendAsync(req))
+                    {
+                        string body = await resp.Content.ReadAsStringAsync();
+                        var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                        if (!resp.IsSuccessStatusCode || dict == null)
+                        {
+                            res.ErrorMessage = GetString(dict, "message", "HTTP " + (int)resp.StatusCode);
+                            return res;
+                        }
+                        res.Success = true;
+                        res.Status = "confirmed";
+                        res.Token = GetString(dict, "token", "");
+                        var userObj = dict.ContainsKey("user") ? dict["user"] as Dictionary<string, object> : null;
+                        if (userObj != null)
+                        {
+                            res.Email = GetString(userObj, "email", "");
+                            res.Nickname = GetString(userObj, "nickname", "");
+                        }
+                        var wxObj = dict.ContainsKey("wechatBinding") ? dict["wechatBinding"] as Dictionary<string, object> : null;
+                        if (wxObj != null)
+                        {
+                            res.WeChatBound = GetBool(wxObj, "bound", true);
+                            res.WeChatNickname = GetString(wxObj, "nickname", "");
+                        }
+                        return res;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+                return res;
+            }
+        }
+
+        public static async Task<WeChatBindingInfo> FetchAccountInfoAsync(string serverUrl, string authToken)
+        {
+            var res = new WeChatBindingInfo();
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrWhiteSpace(authToken))
+            {
+                res.ErrorMessage = "未登录";
+                return res;
+            }
+            try
+            {
+                var ser = CreateSerializer();
+                using (var req = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/api/auth/me"))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authToken);
+                    using (HttpResponseMessage resp = await SharedClient.SendAsync(req))
+                    {
+                        string body = await resp.Content.ReadAsStringAsync();
+                        var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                        if (!resp.IsSuccessStatusCode || dict == null)
+                        {
+                            res.ErrorMessage = GetString(dict, "message", "HTTP " + (int)resp.StatusCode);
+                            return res;
+                        }
+                        res.Success = true;
+                        var wxObj = dict.ContainsKey("wechatBinding") ? dict["wechatBinding"] as Dictionary<string, object> : null;
+                        if (wxObj != null)
+                        {
+                            res.Bound = GetBool(wxObj, "bound", false);
+                            res.Nickname = GetString(wxObj, "nickname", "");
+                            res.BoundAt = GetString(wxObj, "boundAt", "");
+                        }
+                        return res;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+                return res;
+            }
+        }
+
+        public static async Task<WeChatBindingInfo> UnbindWeChatAsync(string serverUrl, string authToken)
+        {
+            var res = new WeChatBindingInfo();
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrWhiteSpace(authToken))
+            {
+                res.ErrorMessage = "未登录";
+                return res;
+            }
+            try
+            {
+                var ser = CreateSerializer();
+                using (var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/api/auth/wechat/unbind"))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authToken);
+                    req.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+                    using (HttpResponseMessage resp = await SharedClient.SendAsync(req))
+                    {
+                        string body = await resp.Content.ReadAsStringAsync();
+                        var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            res.ErrorMessage = GetString(dict, "message", "HTTP " + (int)resp.StatusCode);
+                            return res;
+                        }
+                        res.Success = true;
+                        res.Bound = false;
+                        return res;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+                return res;
+            }
         }
     }
 }

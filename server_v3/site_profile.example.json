@@ -38,10 +38,18 @@
     "fromName": "DesktopMemo 账号安全",
     "fromEmail": ""
   },
+  "wechatMini": {
+    "enabled": false,
+    "appId": "",
+    "appSecret": "",
+    "loginPage": "pages/qr-login/index",
+    "envVersion": "release",
+    "checkPath": false
+  },
   "releases": {
-    "latestVersion": "V3beta1",
+    "latestVersion": "v3.10",
     "githubReleasesUrl": "https://github.com/Suk1dayo/desktop_memo/releases",
-    "releaseNotes": "V3beta1 新增云端账号登录、加密配置同步以及自动/手动版本更新检测。",
+    "releaseNotes": "v3.10 正式版升级：https://gyer.top HTTPS 全站加密、永久自动云同步、165Hz+ 高刷丝滑引擎、网页手机端适配与首次安装新手引导。",
     "publishedAt": "2026-11-28T21:00:00+08:00",
     "fallbackDownloads": [
       {

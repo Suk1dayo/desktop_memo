@@ -59,6 +59,17 @@ async function runTests() {
       onEmailCode: (entry) => {
         capturedEmails.push(entry);
       },
+      wechatClient: {
+        getUnlimitedQr: async () => Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64'
+        ),
+        code2Session: async (jsCode) => {
+          if (jsCode === 'code-alice') return { openid: 'wx-openid-alice', unionid: 'wx-union-alice' };
+          if (jsCode === 'code-bob') return { openid: 'wx-openid-bob', unionid: '' };
+          return null;
+        },
+      },
     },
   });
 
@@ -69,8 +80,11 @@ async function runTests() {
     // 1. Version comparison unit assertions (including V3beta1 pre-release)
     assert.equal(compareVersions('3.0.0', 'V3beta1'), 1);
     assert.equal(compareVersions('V3beta2', 'V3beta1'), 1);
+    assert.equal(compareVersions('V3Beta1 Fixed', 'V3beta1'), 1);
+    assert.equal(compareVersions('V3beta2', 'V3Beta1 Fixed'), 1);
     assert.equal(compareVersions('V3beta1', '2.11'), 1);
     assert.equal(normalizeVersion('v3beta1'), normalizeVersion('V3beta1'));
+    assert.equal(normalizeVersion('v3beta1 fixed'), normalizeVersion('V3Beta1 Fixed'));
     assert.equal(compareVersions('v2.11', '2.11.0'), 0);
     assert.ok(fs.existsSync(profilePath), 'site_profile.json must exist separately');
     assert.ok(fs.existsSync(path.join(dataDir, 'runtime_secrets.json')), 'runtime_secrets.json must exist inside data/');
@@ -564,6 +578,8 @@ async function runTests() {
     assert.equal(appHtmlRes.status, 200);
     const appHtmlText = await appHtmlRes.text();
     assert.ok(appHtmlText.includes('DesktopMemo 在线工作台'));
+    assert.ok(appHtmlText.includes('id="wsAuthDialog"'));
+    assert.ok(appHtmlText.includes('viewport-fit=cover'));
 
     const wsCssRes = await fetch(`${baseUrl}/workspace.css`);
     assert.equal(wsCssRes.status, 200);
@@ -652,6 +668,207 @@ async function runTests() {
     } finally {
       await new Promise((resolve) => mockAiServer.close(resolve));
     }
+
+    // 13. WeChat Mini Program QR Login & Account Binding
+    const wxStatusBefore = await jsonReq(baseUrl, '/api/auth/wechat/status');
+    assert.equal(wxStatusBefore.status, 200);
+    assert.equal(wxStatusBefore.json.configured, false);
+    assert.equal(wxStatusBefore.json.enabled, false);
+
+    const wxUnconfiguredCreate = await jsonReq(baseUrl, '/api/auth/wechat/qr/create', {
+      method: 'POST',
+      body: { purpose: 'login', clientType: 'web' },
+    });
+    assert.equal(wxUnconfiguredCreate.status, 503);
+    assert.equal(wxUnconfiguredCreate.json.error, 'WECHAT_NOT_CONFIGURED');
+
+    // Configure WeChat Mini AppID/AppSecret via /admin/profile (and reset reviewMode for login tests)
+    const wxProfUpdate = await jsonReq(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: {
+        Cookie: `dm_session=${adminReg.json.token}; ${adminCookie}`,
+        'User-Agent': 'SmokeTest/1.0',
+        'X-Admin-CSRF': elevateJson.csrfToken,
+      },
+      body: {
+        filing: { reviewMode: false },
+        wechatMini: {
+          enabled: true,
+          appId: 'wx_test_appid',
+          appSecret: 'wx_test_secret_123',
+          loginPage: 'pages/qr-login/index',
+          envVersion: 'trial',
+        },
+      },
+    });
+    assert.equal(wxProfUpdate.status, 200);
+
+    const wxAdminOv = await jsonReq(baseUrl, '/api/admin/overview', {
+      headers: { Cookie: `dm_session=${adminReg.json.token}; ${adminCookie}`, 'User-Agent': 'SmokeTest/1.0' },
+    });
+    assert.equal(wxAdminOv.status, 200);
+    assert.equal(wxAdminOv.json.profile.wechatMini.appId, 'wx_test_appid');
+    assert.equal(wxAdminOv.json.profile.wechatMini.appSecret, '__KEEP_EXISTING__');
+    assert.equal(wxAdminOv.json.profile.wechatMini.hasAppSecret, true);
+
+    const wxMeta = await jsonReq(baseUrl, '/api/site-meta');
+    assert.equal(wxMeta.status, 200);
+    assert.equal(wxMeta.json.wechatLogin.enabled, true);
+    assert.equal(wxMeta.json.wechatLogin.configured, true);
+    assert.equal(wxMeta.json.wechatLogin.mode, 'wechat_mini_qr');
+
+    // 13a. Login QR -> scan -> confirm (new OpenID) -> needs_bind -> complete-bind(existing Alice)
+    const qrLogin1 = await jsonReq(baseUrl, '/api/auth/wechat/qr/create', {
+      method: 'POST',
+      body: { purpose: 'login', clientType: 'windows_desktop' },
+    });
+    assert.equal(qrLogin1.status, 200);
+    assert.ok(qrLogin1.json.ticket);
+    assert.ok(qrLogin1.json.qrImageDataUrl.startsWith('data:image/png;base64,'));
+
+    const pollPending = await jsonReq(baseUrl, `/api/auth/wechat/qr/poll?ticket=${qrLogin1.json.ticket}`);
+    assert.equal(pollPending.status, 200);
+    assert.equal(pollPending.json.status, 'pending');
+
+    const scanRes = await jsonReq(baseUrl, '/api/auth/wechat/mini/confirm-qr', {
+      method: 'POST',
+      body: { scene: qrLogin1.json.scene, code: 'code-alice', action: 'scan', nickname: '微信Alice' },
+    });
+    assert.equal(scanRes.status, 200);
+    assert.equal(scanRes.json.status, 'scanned');
+
+    const confirmNew = await jsonReq(baseUrl, '/api/auth/wechat/mini/confirm-qr', {
+      method: 'POST',
+      body: { ticket: qrLogin1.json.ticket, code: 'code-alice', action: 'confirm', nickname: '微信Alice' },
+    });
+    assert.equal(confirmNew.status, 200);
+    assert.equal(confirmNew.json.status, 'needs_bind');
+
+    const pollNeedsBind = await jsonReq(baseUrl, `/api/auth/wechat/qr/poll?ticket=${qrLogin1.json.ticket}`);
+    assert.equal(pollNeedsBind.status, 200);
+    assert.equal(pollNeedsBind.json.status, 'needs_bind');
+
+    const wxTargetEmail = 'admin@example.com';
+    const wxTargetPass = 'AdminPassword123!';
+    const wxTargetToken = adminReg.json.token;
+
+    const bindExisting = await jsonReq(baseUrl, '/api/auth/wechat/complete-bind', {
+      method: 'POST',
+      body: {
+        ticket: qrLogin1.json.ticket,
+        mode: 'existing',
+        email: wxTargetEmail,
+        password: wxTargetPass,
+        nickname: '微信Alice',
+      },
+    });
+    assert.equal(bindExisting.status, 200);
+    assert.ok(bindExisting.json.token);
+    assert.equal(bindExisting.json.user.email, wxTargetEmail);
+    assert.equal(bindExisting.json.wechatBinding.bound, true);
+    assert.equal(bindExisting.json.wechatBinding.nickname, '微信Alice');
+
+    const meBound = await jsonReq(baseUrl, '/api/auth/me', {
+      headers: { Authorization: `Bearer ${wxTargetToken}` },
+    });
+    assert.equal(meBound.status, 200);
+    assert.equal(meBound.json.wechatBinding.bound, true);
+
+    // 13b. Second QR login with already-bound OpenID -> direct confirmed + cookie + replay consumed
+    const qrLogin2 = await jsonReq(baseUrl, '/api/auth/wechat/qr/create', {
+      method: 'POST',
+      body: { purpose: 'login', clientType: 'web' },
+    });
+    assert.equal(qrLogin2.status, 200);
+
+    const confirmBound = await jsonReq(baseUrl, '/api/auth/wechat/mini/confirm-qr', {
+      method: 'POST',
+      body: { ticket: qrLogin2.json.ticket, code: 'code-alice', action: 'confirm', nickname: '微信Alice' },
+    });
+    assert.equal(confirmBound.status, 200);
+    assert.equal(confirmBound.json.status, 'confirmed');
+
+    const pollConfirmed = await jsonReq(baseUrl, `/api/auth/wechat/qr/poll?ticket=${qrLogin2.json.ticket}`);
+    assert.equal(pollConfirmed.status, 200);
+    assert.equal(pollConfirmed.json.status, 'confirmed');
+    assert.ok(pollConfirmed.json.token);
+    assert.equal(pollConfirmed.json.user.email, wxTargetEmail);
+    const wxCookieList = pollConfirmed.headers.getSetCookie
+      ? pollConfirmed.headers.getSetCookie()
+      : [pollConfirmed.headers.get('set-cookie') || ''];
+    assert.ok(wxCookieList.some((c) => c.startsWith('dm_session=')), 'poll confirmed must set dm_session cookie');
+
+    const pollReplay = await jsonReq(baseUrl, `/api/auth/wechat/qr/poll?ticket=${qrLogin2.json.ticket}`);
+    assert.equal(pollReplay.status, 200);
+    assert.equal(pollReplay.json.status, 'consumed');
+
+    const miniDirect = await jsonReq(baseUrl, '/api/auth/wechat/mini/login', {
+      method: 'POST',
+      body: { code: 'code-alice', nickname: '微信Alice' },
+    });
+    assert.equal(miniDirect.status, 200);
+    assert.equal(miniDirect.json.bound, true);
+    assert.equal(miniDirect.json.user.email, wxTargetEmail);
+
+    // 13c. Unbind & re-bind via purpose='bind'
+    const unbindAlice = await jsonReq(baseUrl, '/api/auth/wechat/unbind', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${wxTargetToken}` },
+      body: {},
+    });
+    assert.equal(unbindAlice.status, 200);
+    assert.equal(unbindAlice.json.wechatBinding.bound, false);
+
+    const qrBind = await jsonReq(baseUrl, '/api/auth/wechat/qr/create', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${wxTargetToken}` },
+      body: { purpose: 'bind', clientType: 'web' },
+    });
+    assert.equal(qrBind.status, 200);
+    assert.equal(qrBind.json.purpose, 'bind');
+
+    const confirmBind = await jsonReq(baseUrl, '/api/auth/wechat/mini/confirm-qr', {
+      method: 'POST',
+      body: { ticket: qrBind.json.ticket, code: 'code-alice', action: 'confirm', nickname: '微信Alice新' },
+    });
+    assert.equal(confirmBind.status, 200);
+    assert.equal(confirmBind.json.status, 'confirmed');
+
+    const pollBind = await jsonReq(baseUrl, `/api/auth/wechat/qr/poll?ticket=${qrBind.json.ticket}`);
+    assert.equal(pollBind.status, 200);
+    assert.equal(pollBind.json.status, 'confirmed');
+    assert.equal(pollBind.json.wechatBinding.bound, true);
+
+    // 13d. Create new WeChat-only synthetic account & verify CANNOT_UNBIND_ONLY_AUTH
+    const qrCreateAcc = await jsonReq(baseUrl, '/api/auth/wechat/qr/create', {
+      method: 'POST',
+      body: { purpose: 'login', clientType: 'windows_desktop' },
+    });
+    assert.equal(qrCreateAcc.status, 200);
+
+    const confirmBob = await jsonReq(baseUrl, '/api/auth/wechat/mini/confirm-qr', {
+      method: 'POST',
+      body: { ticket: qrCreateAcc.json.ticket, code: 'code-bob', action: 'confirm', nickname: 'Bob微信' },
+    });
+    assert.equal(confirmBob.status, 200);
+    assert.equal(confirmBob.json.status, 'needs_bind');
+
+    const createBobAcc = await jsonReq(baseUrl, '/api/auth/wechat/complete-bind', {
+      method: 'POST',
+      body: { ticket: qrCreateAcc.json.ticket, mode: 'create', nickname: 'Bob微信' },
+    });
+    assert.equal(createBobAcc.status, 201);
+    assert.ok(createBobAcc.json.token);
+    assert.ok(createBobAcc.json.user.email.endsWith('@wechat.desktopmemo.local'));
+
+    const denyUnbindBob = await jsonReq(baseUrl, '/api/auth/wechat/unbind', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${createBobAcc.json.token}` },
+      body: {},
+    });
+    assert.equal(denyUnbindBob.status, 400);
+    assert.equal(denyUnbindBob.json.error, 'CANNOT_UNBIND_ONLY_AUTH');
+    passed++;
 
     console.log(`ALL ${passed} TEST GROUPS PASSED (DesktopMemo v3.0 Phase 1 + Phase 2)`);
   } finally {

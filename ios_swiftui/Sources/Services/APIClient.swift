@@ -2,6 +2,7 @@ import Foundation
 
 enum APIError: LocalizedError {
     case invalidServerUrl
+    case cancelled
     case httpError(status: Int, message: String)
     case decodingError(String)
     case networkError(String)
@@ -10,6 +11,8 @@ enum APIError: LocalizedError {
         switch self {
         case .invalidServerUrl:
             return "请先填写有效的服务器地址（以 http:// 或 https:// 开头）"
+        case .cancelled:
+            return "请求已取消"
         case .httpError(_, let message):
             return message
         case .decodingError(let detail):
@@ -24,6 +27,18 @@ enum APIError: LocalizedError {
             return status == 401
         }
         return false
+    }
+
+    var isCancelled: Bool {
+        if case .cancelled = self { return true }
+        return false
+    }
+
+    static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlErr = error as? URLError, urlErr.code == .cancelled { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
     }
 }
 
@@ -228,6 +243,9 @@ enum APIClient {
         do {
             (data, response) = try await session.data(for: req)
         } catch {
+            if APIError.isCancellationError(error) {
+                throw APIError.cancelled
+            }
             throw APIError.networkError(error.localizedDescription)
         }
 
@@ -381,6 +399,9 @@ enum APIClient {
         do {
             (data, response) = try await syncSession.data(for: req)
         } catch {
+            if APIError.isCancellationError(error) {
+                throw APIError.cancelled
+            }
             throw APIError.networkError(error.localizedDescription)
         }
         guard let http = response as? HTTPURLResponse else {
