@@ -28,34 +28,10 @@
     return document.getElementById(id);
   }
 
-  function applyTheme(value, persist = true) {
-    const normalized = value === 'light' || value === 'dark' ? value : 'light dark';
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.content = normalized;
-    if (persist) {
-      try {
-        if (normalized === 'light dark') localStorage.removeItem(THEME_STORAGE_KEY);
-        else localStorage.setItem(THEME_STORAGE_KEY, normalized);
-      } catch {}
-    }
-    document.querySelectorAll('[data-theme-option]').forEach((btn) => {
-      const active = btn.dataset.themeOption === normalized;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-checked', String(active));
-    });
-  }
-
   function initThemeButtons() {
-    let cur = 'light dark';
-    try { cur = localStorage.getItem(THEME_STORAGE_KEY) || 'light dark'; } catch {}
-    applyTheme(cur, false);
-    document.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-theme-option]');
-      if (btn) applyTheme(btn.dataset.themeOption, true);
-    });
-    window.addEventListener('storage', (e) => {
-      if (e.key === THEME_STORAGE_KEY) applyTheme(e.newValue || 'light dark', false);
-    });
+    if (window.DesktopMemoTheme && typeof window.DesktopMemoTheme.init === 'function') {
+      window.DesktopMemoTheme.init();
+    }
   }
 
   function showBanner(msg, type = 'error') {

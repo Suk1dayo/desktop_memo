@@ -32,6 +32,7 @@
           <a href="/#cloud" id="navCloudLink" class="auth-only hidden">云端配置</a>
         </nav>
         <div class="header-actions" id="headerAuthArea">
+          <button type="button" class="dm-theme-orb" data-theme-toggle aria-label="切换明暗主题"></button>
           <a href="/?auth=login" class="btn btn-secondary" id="openLoginBtn">登录</a>
           <a href="/?auth=register" class="btn btn-primary" id="openRegisterBtn">注册账号</a>
           <div id="userChip" class="user-chip hidden">
@@ -92,7 +93,7 @@
         <strong id="footerSiteName">DesktopMemo 桌面便签</strong>
         <p id="footerOwnerRow" class="muted-note"></p>
         <div class="footer-links">
-          <a href="/">官网首页</a>
+          <a href="/?home=1">官网首页</a>
           <a href="/privacy">隐私政策</a>
           <a href="/terms">用户服务协议</a>
           <a id="footerContactLink" href="mailto:support@example.com">联系我们</a>
@@ -122,6 +123,7 @@
     </div>
   </footer>
 
+  <script src="/theme-fx.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

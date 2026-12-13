@@ -58,48 +58,22 @@
     return json;
   }
 
-  // ---------- Color Scheme (3-state: light dark / light / dark) ----------
-  function getStoredTheme() {
-    try {
-      return localStorage.getItem(THEME_STORAGE_KEY) || 'light dark';
-    } catch {
-      return 'light dark';
-    }
-  }
-
-  function applyTheme(value, persist = true) {
-    const normalized = value === 'light' || value === 'dark' ? value : 'light dark';
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.content = normalized;
-    if (persist) {
-      try {
-        if (normalized === 'light dark') {
-          localStorage.removeItem(THEME_STORAGE_KEY);
-        } else {
-          localStorage.setItem(THEME_STORAGE_KEY, normalized);
-        }
-      } catch {
-        // Ignore storage blocked environments
-      }
-    }
-    document.querySelectorAll('[data-theme-option]').forEach((btn) => {
-      const active = btn.dataset.themeOption === normalized;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-checked', String(active));
-    });
-  }
-
+  // Theme transitions & persistence are unified in /theme-fx.js
   function initThemeControls() {
-    applyTheme(getStoredTheme(), false);
-    document.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-theme-option]');
-      if (btn) applyTheme(btn.dataset.themeOption, true);
-    });
-    window.addEventListener('storage', (e) => {
-      if (e.key === THEME_STORAGE_KEY) {
-        applyTheme(e.newValue || 'light dark', false);
-      }
-    });
+    if (window.DesktopMemoTheme && typeof window.DesktopMemoTheme.init === 'function') {
+      window.DesktopMemoTheme.init();
+    }
+  }
+
+  function isLandingHomePath() {
+    const p = window.location.pathname;
+    return p === '/' || p === '/index.html';
+  }
+
+  function shouldAutoEnterWorkspace() {
+    if (!isLandingHomePath()) return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('home') !== '1' && !params.get('auth');
   }
 
   // ---------- Top-Layer Dialog Exit Animation & Light-Dismiss Fallback ----------
@@ -541,8 +515,12 @@
       }
       if (res.status === 'confirmed') {
         stopWxQrPolling();
-        setWxQrStatus(res.purpose === 'bind' ? '✓ 微信绑定成功' : '✓ 登录成功，正在进入...', 'ok');
+        setWxQrStatus(res.purpose === 'bind' ? '✓ 微信绑定成功' : '✓ 登录成功，正在进入工作台...', 'ok');
         await closeTopLayer(dlg);
+        if (res.purpose !== 'bind') {
+          window.location.href = '/app';
+          return;
+        }
         await refreshSessionAndDashboard();
         return;
       }
@@ -630,6 +608,10 @@
     }
     try {
       const me = await apiFetch('/api/auth/me');
+      if (me && me.user && shouldAutoEnterWorkspace()) {
+        window.location.replace('/app');
+        return;
+      }
       updateAuthUi(me);
       if ($('cloudConfigForm')) {
         await loadCloudConfigForm();
@@ -784,7 +766,7 @@
           });
           stopWxQrPolling();
           await closeTopLayer(authDialog);
-          await refreshSessionAndDashboard();
+          window.location.href = '/app';
         } catch (err) {
           showAlert($('authGlobalFeedback'), err.message, 'error');
         }
@@ -803,7 +785,7 @@
           });
           stopWxQrPolling();
           await closeTopLayer(authDialog);
-          await refreshSessionAndDashboard();
+          window.location.href = '/app';
         } catch (err) {
           showAlert($('authGlobalFeedback'), err.message, 'error');
         }
@@ -875,7 +857,7 @@
             }),
           });
           await closeTopLayer(authDialog);
-          await refreshSessionAndDashboard();
+          window.location.href = '/app';
         } catch (err) {
           showAlert($('authGlobalFeedback'), err.message, 'error');
         }
@@ -898,7 +880,7 @@
             }),
           });
           await closeTopLayer(authDialog);
-          await refreshSessionAndDashboard();
+          window.location.href = '/app';
         } catch (err) {
           showAlert($('authGlobalFeedback'), err.message, 'error');
         }

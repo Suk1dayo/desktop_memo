@@ -213,6 +213,10 @@ video {
   view-transition-name: site-header;
 }
 
+html.dm-theme-vt .site-header {
+  view-transition-name: none !important;
+}
+
 @keyframes pageFadeOut {
   to { opacity: 0; transform: translateY(-6px); }
 }
@@ -235,6 +239,96 @@ video {
   ::view-transition-new(root) {
     animation: 0.28s var(--ease-spring) both pageFadeIn;
   }
+}
+
+html.dm-theme-vt::view-transition-old(root),
+html.dm-theme-vt::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal;
+}
+
+html.dm-theme-vt::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* Custom Hand-Drawn Sun / Moon Theme Orb + Fallback Wave */
+.dm-theme-orb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 38px;
+  block-size: 38px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s, background-color 0.2s, color 0.2s;
+}
+.dm-theme-orb:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.dm-theme-orb:active {
+  transform: scale(0.94);
+}
+.dm-orb-svg {
+  display: block;
+  overflow: visible;
+}
+.dm-orb-sun,
+.dm-orb-moon {
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  transition: opacity 0.36s var(--ease-spring), transform 0.44s var(--ease-spring);
+}
+.dm-orb-sun {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+.dm-orb-moon {
+  opacity: 0;
+  transform: rotate(-72deg) scale(0.5);
+}
+:root[data-theme="dark"] .dm-orb-sun,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .dm-orb-sun {
+  opacity: 0;
+  transform: rotate(72deg) scale(0.5);
+}
+:root[data-theme="dark"] .dm-orb-moon,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .dm-orb-moon {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .dm-orb-sun {
+    opacity: 0;
+    transform: rotate(72deg) scale(0.5);
+  }
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .dm-orb-moon {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+.dm-theme-ripple-fallback {
+  position: fixed;
+  z-index: 9998;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent) 0%, color-mix(in srgb, var(--accent) 12%, transparent) 60%, transparent 100%);
+  will-change: transform, opacity;
 }
 
 * { box-sizing: border-box; }

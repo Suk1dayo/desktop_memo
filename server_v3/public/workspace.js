@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-  const THEME_KEY = 'dm_theme_v3';
   const DEFAULT_SECTION_TIMES = [
     [1, '08:00', '08:45'],
     [2, '08:55', '09:40'],
@@ -21,6 +20,7 @@
 
   const AI_PRESETS = {
     deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
+    deepseek_flash: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
     deepseek_reasoner: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-reasoner' },
     openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
     siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-72B-Instruct' },
@@ -34,13 +34,49 @@
     timetable: '每周课表',
     notes: '云端便签',
     extract: 'AI 对话提取',
+    account: '个人中心与设置',
   };
+
+  function emptyTombstones() {
+    return { Tasks: {}, StickyNotes: {}, Courses: {} };
+  }
+
+  function normalizeTombstones(raw) {
+    const out = emptyTombstones();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    ['Tasks', 'StickyNotes', 'Courses'].forEach((kind) => {
+      const bucket = raw[kind];
+      if (bucket && typeof bucket === 'object' && !Array.isArray(bucket)) {
+        Object.keys(bucket).forEach((id) => {
+          if (id) out[kind][id] = String(bucket[id] || '');
+        });
+      }
+    });
+    return out;
+  }
+
+  function cloneTombstones(t) {
+    return normalizeTombstones(t);
+  }
+
+  function markDeleted(kind, id) {
+    if (!id) return;
+    if (!state.deletedIds || typeof state.deletedIds !== 'object' || Array.isArray(state.deletedIds)) {
+      state.deletedIds = emptyTombstones();
+    }
+    if (!state.deletedIds[kind] || typeof state.deletedIds[kind] !== 'object') {
+      state.deletedIds[kind] = {};
+    }
+    state.deletedIds[kind][id] = new Date().toISOString();
+  }
 
   const state = {
     user: null,
+    wechatEnabled: false,
+    wechatBinding: null,
     syncVersion: 0,
     data: null,
-    deletedIds: [],
+    deletedIds: emptyTombstones(),
     configVersion: 0,
     aiConfig: null,
     hasApiKey: false,
@@ -125,10 +161,13 @@
   function normalizeData(raw) {
     const base = raw && typeof raw === 'object' ? raw : {};
     const tt = base.Timetable && typeof base.Timetable === 'object' ? base.Timetable : {};
+    const stickyNotes = Array.isArray(base.StickyNotes)
+      ? base.StickyNotes
+      : (Array.isArray(base.Notes) ? base.Notes : []);
     return {
       SchemaVersion: Number(base.SchemaVersion || 3),
       Tasks: Array.isArray(base.Tasks) ? base.Tasks : [],
-      Notes: Array.isArray(base.Notes) ? base.Notes : [],
+      StickyNotes: stickyNotes,
       Timetable: {
         SemesterName: tt.SemesterName || '当前学期',
         SemesterStartMondayIso: tt.SemesterStartMondayIso || formatDateYmd(getMondayOfDate(new Date())),
@@ -181,42 +220,10 @@
     return true;
   }
 
-  /* 主题切换 + matchMedia 同步 */
-  function applyThemeChoice(choice) {
-    const next = choice === 'light' || choice === 'dark' ? choice : 'system';
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {}
-    if (next === 'system') {
-      document.documentElement.removeAttribute('data-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', next);
-    }
-    document.querySelectorAll('.theme-seg-btn').forEach((btn) => {
-      btn.setAttribute('aria-pressed', btn.dataset.themeChoice === next ? 'true' : 'false');
-    });
-  }
-
+  /* 主题切换 + 圆形扩散动效（统一委托 theme-fx.js） */
   function initThemeControls() {
-    let saved = 'system';
-    try {
-      saved = localStorage.getItem(THEME_KEY) || 'system';
-    } catch {}
-    applyThemeChoice(saved);
-    document.querySelectorAll('.theme-seg-btn').forEach((btn) => {
-      btn.addEventListener('click', () => applyThemeChoice(btn.dataset.themeChoice));
-    });
-    if (window.matchMedia) {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      if (typeof mq.addEventListener === 'function') {
-        mq.addEventListener('change', () => {
-          try {
-            if ((localStorage.getItem(THEME_KEY) || 'system') === 'system') {
-              applyThemeChoice('system');
-            }
-          } catch {}
-        });
-      }
+    if (window.DesktopMemoTheme && typeof window.DesktopMemoTheme.init === 'function') {
+      window.DesktopMemoTheme.init();
     }
   }
 
@@ -309,7 +316,7 @@
   function pushUndo(label, snapshotData, snapshotDeletedIds) {
     state.undoSnapshot = {
       data: JSON.parse(JSON.stringify(snapshotData)),
-      deletedIds: [...snapshotDeletedIds],
+      deletedIds: cloneTombstones(snapshotDeletedIds),
     };
     $('wsUndoText').textContent = label;
     $('wsUndoBanner').classList.remove('hidden');
@@ -355,18 +362,23 @@
     state.syncing = true;
     setSyncBadge('同步中…');
     try {
-      const [syncResp, cfgResp] = await Promise.all([
+      const [syncResp, cfgResp, meResp] = await Promise.all([
         apiJson('/api/sync/state', { method: 'GET' }),
         apiJson('/api/sync/config?masked=1', { method: 'GET' }),
+        apiJson('/api/auth/me', { method: 'GET' }).catch(() => null),
       ]);
       state.syncVersion = Number(syncResp.syncVersion || 0);
       state.data = normalizeData(syncResp.data);
-      state.deletedIds = Array.isArray(syncResp.deletedIds) ? syncResp.deletedIds : [];
+      state.deletedIds = normalizeTombstones(syncResp.deletedIds);
       state.selectedWeek = computeCurrentWeek(state.data.Timetable);
       state.configVersion = Number(cfgResp.configVersion || 0);
       state.aiConfig = cfgResp.config || {};
       state.hasApiKey = Boolean(cfgResp.hasApiKey);
       state.maskedApiKey = cfgResp.maskedApiKey || '';
+      if (meResp && meResp.user) {
+        state.user = meResp.user;
+        state.wechatBinding = meResp.wechatBinding || null;
+      }
       setSyncBadge('云端已同步');
       renderAll();
       if (showSuccessToast) showToast('已与云端保持最新同步', 'ok');
@@ -393,7 +405,7 @@
       });
       state.syncVersion = Number(resp.syncVersion || state.syncVersion + 1);
       state.data = normalizeData(resp.data);
-      state.deletedIds = Array.isArray(resp.deletedIds) ? resp.deletedIds : [];
+      state.deletedIds = normalizeTombstones(resp.deletedIds);
       setSyncBadge('云端已同步');
       renderAll();
       if (notice) showToast(notice, 'ok');
@@ -494,9 +506,9 @@
     delBtn.textContent = '删除';
     delBtn.addEventListener('click', async () => {
       const snapshotData = JSON.parse(JSON.stringify(state.data));
-      const snapshotDeleted = [...state.deletedIds];
+      const snapshotDeleted = cloneTombstones(state.deletedIds);
       state.data.Tasks = state.data.Tasks.filter((t) => t.Id !== task.Id);
-      if (!state.deletedIds.includes(task.Id)) state.deletedIds.push(task.Id);
+      markDeleted('Tasks', task.Id);
       pushUndo(`已删除「${task.Title}」`, snapshotData, snapshotDeleted);
       await pushMergeToCloud('');
     });
@@ -704,7 +716,7 @@
   function renderNotes() {
     const grid = $('wsNotesGrid');
     grid.textContent = '';
-    const notes = state.data ? state.data.Notes : [];
+    const notes = state.data ? state.data.StickyNotes : [];
     if (notes.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'ws-empty';
@@ -754,12 +766,64 @@
     });
   }
 
+  function renderAccountView() {
+    if (!$('tab-account')) return;
+    const u = state.user || {};
+    const displayName = u.nickname || u.email || 'DesktopMemo 用户';
+    if ($('wsAccAvatar')) {
+      $('wsAccAvatar').textContent = (displayName.trim().charAt(0) || 'D').toUpperCase();
+    }
+    if ($('wsAccDisplayName')) $('wsAccDisplayName').textContent = displayName;
+    if ($('wsAccEmail')) $('wsAccEmail').textContent = u.email || '';
+    if ($('wsAccSyncVer')) $('wsAccSyncVer').textContent = `v${state.syncVersion || 0}`;
+
+    const tasks = state.data?.Tasks || [];
+    const activeTasks = tasks.filter((t) => !t.Completed).length;
+    const notesCount = (state.data?.StickyNotes || []).length;
+    const coursesCount = (state.data?.Timetable?.Courses || []).length;
+    if ($('wsAccTaskCount')) $('wsAccTaskCount').textContent = `${activeTasks} / ${tasks.length}`;
+    if ($('wsAccNoteCount')) $('wsAccNoteCount').textContent = String(notesCount);
+    if ($('wsAccCourseCount')) $('wsAccCourseCount').textContent = String(coursesCount);
+
+    const cfg = state.aiConfig || {};
+    const presetSel = $('wsAccAiPreset');
+    if (presetSel) {
+      const rawPreset = cfg.AiProviderPreset || 'deepseek_flash';
+      const normalized = rawPreset === 'deepseek_flash' ? 'deepseek' : rawPreset;
+      presetSel.value = presetSel.querySelector(`option[value="${normalized}"]`) ? normalized : 'custom';
+    }
+    if ($('wsAccAiModel')) $('wsAccAiModel').value = cfg.AiModel || 'deepseek-chat';
+    if ($('wsAccAiBaseUrl')) $('wsAccAiBaseUrl').value = cfg.AiBaseUrl || 'https://api.deepseek.com';
+    if ($('wsAccAiKeyHint')) {
+      $('wsAccAiKeyHint').textContent = state.hasApiKey
+        ? `云端已安全加密保存 API Key（${state.maskedApiKey || '已配置'}），留空表示保持原 Key 不变。`
+        : '尚未设置云端 AI API Key，保存后多端可共用 AI 排序与截图提取。';
+    }
+    if ($('wsAccMisUrl')) $('wsAccMisUrl').value = cfg.MisPortalUrl || '';
+    if ($('wsAccMisEnabled')) $('wsAccMisEnabled').checked = Boolean(cfg.MisAutoSyncEnabled);
+
+    const wx = state.wechatBinding;
+    if ($('wsAccWxBox')) {
+      $('wsAccWxBox').classList.toggle('hidden', !(state.wechatEnabled || (wx && wx.bound)));
+    }
+    if ($('wsAccWxStatus') && $('wsAccWxUnbindBtn')) {
+      if (wx && wx.bound) {
+        $('wsAccWxStatus').textContent = `已绑定微信账号：${wx.nickname || '已授权微信用户'}`;
+        $('wsAccWxUnbindBtn').classList.remove('hidden');
+      } else {
+        $('wsAccWxStatus').textContent = '当前尚未绑定微信账号（支持在登录弹窗或桌面端扫码绑定）。';
+        $('wsAccWxUnbindBtn').classList.add('hidden');
+      }
+    }
+  }
+
   function renderAll() {
     if (!state.data) return;
     renderQuadrants();
     renderSchedule();
     renderTimetable();
     renderNotes();
+    renderAccountView();
   }
 
   /* 弹窗打开与提交 */
@@ -827,7 +891,10 @@
 
   function openAiConfigDialog() {
     const cfg = state.aiConfig || {};
-    $('aiPresetSelect').value = cfg.AiProviderPreset || 'deepseek';
+    const presetVal = cfg.AiProviderPreset || 'deepseek_flash';
+    $('aiPresetSelect').value = $('aiPresetSelect').querySelector(`option[value="${presetVal}"]`)
+      ? presetVal
+      : 'deepseek';
     $('aiBaseUrlInput').value = cfg.AiBaseUrl || 'https://api.deepseek.com';
     $('aiModelInput').value = cfg.AiModel || 'deepseek-chat';
     $('aiApiKeyInput').value = '';
@@ -1054,6 +1121,7 @@
     if ($('wsMobUserName')) $('wsMobUserName').textContent = user.nickname || user.email;
     if ($('wsMobUserEmail')) $('wsMobUserEmail').textContent = user.email;
     if ($('wsMobAdminLink')) $('wsMobAdminLink').classList.toggle('hidden', !user.isAdmin);
+    startAutoBackgroundSync();
   }
 
   function showUnauthenticatedUi() {
@@ -1183,6 +1251,50 @@
       $('wsMobAiConfigBtn').addEventListener('click', async () => {
         await closeTopLayer($('wsMobileMenuDialog'));
         openAiConfigDialog();
+      });
+    }
+    if ($('wsSidebarUserBtn')) {
+      $('wsSidebarUserBtn').addEventListener('click', () => switchTab('account'));
+    }
+    if ($('wsMobAccountBtn')) {
+      $('wsMobAccountBtn').addEventListener('click', async () => {
+        await closeTopLayer($('wsMobileMenuDialog'));
+        switchTab('account');
+      });
+    }
+    if ($('wsQuickAddForm')) {
+      $('wsQuickAddForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (!state.data) return;
+        const input = $('wsQuickAddInput');
+        const quadSel = $('wsQuickAddQuad');
+        const btn = $('wsQuickAddBtn');
+        const title = (input?.value || '').trim();
+        if (!title) return;
+        const quadrant = Math.min(4, Math.max(1, Number(quadSel?.value || 2)));
+        if (btn) btn.disabled = true;
+        try {
+          state.data.Tasks.unshift({
+            Id: uuid(),
+            Title: title,
+            Notes: '',
+            DeadlineIso: '',
+            RemindAtIso: '',
+            Reminded: false,
+            Quadrant: quadrant,
+            AiScore: 0,
+            AiReason: '',
+            Completed: false,
+            CompletedAtIso: '',
+            CreatedAtIso: nowIsoLocal(),
+            NoteId: '',
+            AttachmentFiles: [],
+          });
+          if (input) input.value = '';
+          await pushMergeToCloud(`已快速添加到 Q${quadrant}`);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       });
     }
     if ($('wsMobLogoutBtn')) {
@@ -1433,7 +1545,7 @@
       const id = $('courseEditId').value;
       if (!id) return;
       state.data.Timetable.Courses = state.data.Timetable.Courses.filter((c) => c.Id !== id);
-      if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+      markDeleted('Courses', id);
       await closeTopLayer($('courseDialog'));
       await pushMergeToCloud('课程已删除');
     });
@@ -1460,10 +1572,10 @@
         Content: $('noteContentInput').value,
       };
       if (id) {
-        const hit = state.data.Notes.find((n) => n.Id === id);
+        const hit = state.data.StickyNotes.find((n) => n.Id === id);
         if (hit) Object.assign(hit, payload);
       } else {
-        state.data.Notes.push({
+        state.data.StickyNotes.push({
           Id: uuid(),
           ...payload,
           ShowScratchpad: true,
@@ -1487,8 +1599,8 @@
     $('noteDeleteBtn').addEventListener('click', async () => {
       const id = $('noteEditId').value;
       if (!id) return;
-      state.data.Notes = state.data.Notes.filter((n) => n.Id !== id);
-      if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+      state.data.StickyNotes = state.data.StickyNotes.filter((n) => n.Id !== id);
+      markDeleted('StickyNotes', id);
       await closeTopLayer($('noteDialog'));
       await pushMergeToCloud('便签已删除');
     });
@@ -1528,7 +1640,7 @@
         AiProviderPreset: $('aiPresetSelect').value,
         AiBaseUrl: $('aiBaseUrlInput').value.trim(),
         AiModel: $('aiModelInput').value.trim(),
-        AiApiKey: $('aiApiKeyInput').value.trim() ? $('aiApiKeyInput').value.trim() : '__KEEP_EXISTING_KEY__',
+        AiApiKey: $('aiApiKeyInput').value.trim() ? $('aiApiKeyInput').value.trim() : '__KEEP_EXISTING__',
       };
       try {
         const resp = await apiJson('/api/sync/config', {
@@ -1665,6 +1777,166 @@
       renderExtractCandidates();
       await pushMergeToCloud(`已批量导入 ${count} 条 AI 识别日程`);
     });
+
+    /* 个人中心与账户设置 */
+    if ($('wsAccSyncNowBtn')) {
+      $('wsAccSyncNowBtn').addEventListener('click', () => pullAllCloudState(true));
+    }
+    if ($('wsAccExportBtn')) {
+      $('wsAccExportBtn').addEventListener('click', () => {
+        window.location.href = '/api/sync/export';
+      });
+    }
+    if ($('wsAccAiPreset')) {
+      $('wsAccAiPreset').addEventListener('change', () => {
+        const preset = AI_PRESETS[$('wsAccAiPreset').value];
+        if (preset && preset.baseUrl && $('wsAccAiBaseUrl')) $('wsAccAiBaseUrl').value = preset.baseUrl;
+        if (preset && preset.model && $('wsAccAiModel')) $('wsAccAiModel').value = preset.model;
+      });
+    }
+    if ($('wsAccAiTestBtn')) {
+      $('wsAccAiTestBtn').addEventListener('click', async () => {
+        const statusEl = $('wsAccAiStatus');
+        if (statusEl) {
+          statusEl.textContent = '正在测试云端 AI 连接…';
+          statusEl.className = 'ws-status';
+        }
+        try {
+          const resp = await apiJson('/api/ai/test', {
+            method: 'POST',
+            body: JSON.stringify({
+              baseUrl: $('wsAccAiBaseUrl')?.value.trim() || '',
+              model: $('wsAccAiModel')?.value.trim() || '',
+              apiKey: $('wsAccAiKey')?.value.trim() || undefined,
+            }),
+          });
+          if (statusEl) {
+            statusEl.textContent = `连接成功 (${resp.model}, ${resp.latencyMs}ms): ${resp.reply}`;
+            statusEl.className = 'ws-status ok';
+          }
+        } catch (e) {
+          if (statusEl) {
+            statusEl.textContent = e.message;
+            statusEl.className = 'ws-status err';
+          }
+        }
+      });
+    }
+    if ($('wsAccAiForm')) {
+      $('wsAccAiForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const statusEl = $('wsAccAiStatus');
+        const nextCfg = {
+          ...(state.aiConfig || {}),
+          AiProviderPreset: $('wsAccAiPreset')?.value || 'deepseek_flash',
+          AiBaseUrl: $('wsAccAiBaseUrl')?.value.trim() || '',
+          AiModel: $('wsAccAiModel')?.value.trim() || '',
+          AiApiKey: $('wsAccAiKey')?.value.trim() ? $('wsAccAiKey').value.trim() : '__KEEP_EXISTING__',
+          MisPortalUrl: $('wsAccMisUrl')?.value.trim() || '',
+          MisAutoSyncEnabled: Boolean($('wsAccMisEnabled')?.checked),
+        };
+        try {
+          const resp = await apiJson('/api/sync/config', {
+            method: 'PUT',
+            body: JSON.stringify({ config: nextCfg }),
+          });
+          state.configVersion = Number(resp.configVersion || state.configVersion + 1);
+          state.hasApiKey = Boolean(resp.hasApiKey);
+          state.maskedApiKey = resp.maskedApiKey || '';
+          state.aiConfig = { ...nextCfg, AiApiKey: '' };
+          if ($('wsAccAiKey')) $('wsAccAiKey').value = '';
+          renderAccountView();
+          if (statusEl) {
+            statusEl.textContent = '云端 AI 与教务配置已保存';
+            statusEl.className = 'ws-status ok';
+          }
+          showToast('云端 AI 与教务配置已加密保存', 'ok');
+        } catch (e) {
+          if (statusEl) {
+            statusEl.textContent = e.message;
+            statusEl.className = 'ws-status err';
+          }
+        }
+      });
+    }
+    if ($('wsAccWxUnbindBtn')) {
+      $('wsAccWxUnbindBtn').addEventListener('click', async () => {
+        try {
+          await apiJson('/api/auth/wechat/unbind', { method: 'POST', body: '{}' });
+          state.wechatBinding = { bound: false };
+          renderAccountView();
+          showToast('已解绑微信账号', 'ok');
+        } catch (e) {
+          showToast(e.message, 'err');
+        }
+      });
+    }
+    if ($('wsAccPwForm')) {
+      $('wsAccPwForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const statusEl = $('wsAccPwStatus');
+        if (statusEl) statusEl.className = 'ws-status hidden';
+        try {
+          await apiJson('/api/auth/change-password', {
+            method: 'POST',
+            body: JSON.stringify({
+              currentPassword: $('wsAccCurPw')?.value || '',
+              newPassword: $('wsAccNewPw')?.value || '',
+            }),
+          });
+          if ($('wsAccCurPw')) $('wsAccCurPw').value = '';
+          if ($('wsAccNewPw')) $('wsAccNewPw').value = '';
+          if (statusEl) {
+            statusEl.textContent = '登录密码已更新';
+            statusEl.className = 'ws-status ok';
+          }
+          showToast('登录密码已更新', 'ok');
+        } catch (e) {
+          if (statusEl) {
+            statusEl.textContent = e.message;
+            statusEl.className = 'ws-status err';
+          }
+        }
+      });
+    }
+    if ($('wsAccDeleteOpenBtn')) {
+      $('wsAccDeleteOpenBtn').addEventListener('click', () => {
+        if ($('wsDeleteAccPw')) $('wsDeleteAccPw').value = '';
+        if ($('wsDeleteAccErr')) $('wsDeleteAccErr').className = 'ws-status hidden';
+        $('wsDeleteAccountDialog')?.showModal();
+      });
+    }
+    if ($('wsDeleteAccountForm')) {
+      $('wsDeleteAccountForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errEl = $('wsDeleteAccErr');
+        if (errEl) errEl.className = 'ws-status hidden';
+        try {
+          await apiJson('/api/auth/account', {
+            method: 'DELETE',
+            body: JSON.stringify({ password: $('wsDeleteAccPw')?.value || '' }),
+          });
+          await closeTopLayer($('wsDeleteAccountDialog'));
+          window.location.href = '/?home=1';
+        } catch (e) {
+          if (errEl) {
+            errEl.textContent = e.message;
+            errEl.className = 'ws-status err';
+          }
+        }
+      });
+    }
+  }
+
+  let autoSyncTimer = 0;
+  function startAutoBackgroundSync() {
+    if (autoSyncTimer) clearInterval(autoSyncTimer);
+    autoSyncTimer = setInterval(() => {
+      if (!state.user || state.syncing) return;
+      if (document.visibilityState !== 'visible') return;
+      if (document.querySelector('dialog[open]')) return;
+      pullAllCloudState(false);
+    }, 45000);
   }
 
   async function init() {
@@ -1672,9 +1944,16 @@
     setupDialogs();
     bindEvents();
 
+    const params = new URLSearchParams(window.location.search);
+    const reqTab = params.get('tab') || (window.location.hash ? window.location.hash.slice(1) : '');
+    if (reqTab && TAB_TITLES[reqTab]) {
+      switchTab(reqTab);
+    }
+
     try {
       const meta = await apiJson('/api/site-meta', { method: 'GET' });
       const wxOn = Boolean(meta && meta.wechatLogin && meta.wechatLogin.enabled);
+      state.wechatEnabled = wxOn;
       if ($('wsAuthTabsBar')) {
         $('wsAuthTabsBar').classList.toggle('hidden', !wxOn);
       }
@@ -1685,8 +1964,11 @@
     try {
       const me = await apiJson('/api/auth/me', { method: 'GET' });
       if (me && me.user) {
+        state.wechatBinding = me.wechatBinding || null;
         showAuthenticatedUi(me.user);
+        renderAccountView();
         await pullAllCloudState(false);
+        startAutoBackgroundSync();
         return;
       }
     } catch {

@@ -93,7 +93,7 @@ async function runTests() {
     passed++;
 
     // 2. Static HTML pages, CSS, JS, Logo images, and security headers
-    for (const p of ['/', '/download', '/admin', '/privacy', '/terms', '/styles.css', '/app.js', '/admin.js']) {
+    for (const p of ['/', '/download', '/admin', '/privacy', '/terms', '/styles.css', '/theme-fx.js', '/app.js', '/admin.js']) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 on ${p}`);
       assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
@@ -110,6 +110,8 @@ async function runTests() {
     assert.ok(homeHtml.includes('name="color-scheme"'));
     assert.ok(!homeHtml.includes('headerVersionPill'), 'Top header must not display version pill');
     assert.ok(homeHtml.includes('theme-segmented'), 'Homepage must use unified segmented theme switcher');
+    assert.ok(homeHtml.includes('data-theme-toggle'), 'Homepage must include Sun/Moon orb toggle');
+    assert.ok(homeHtml.includes('/theme-fx.js'), 'Homepage must load /theme-fx.js');
     assert.ok(homeHtml.includes('/logo.png'), 'Homepage must reference /logo.png');
     assert.ok(homeHtml.includes('href="/download"'), 'Homepage must link to dedicated /download page');
 
@@ -573,20 +575,39 @@ async function runTests() {
       await new Promise((resolve) => smtpServer.close(resolve));
     }
 
-    // 12. Phase 2 /app workspace static routes & /api/ai/* proxy endpoints
+    // 12. Phase 2 /app workspace static routes, authenticated / -> /app redirect & /api/ai/* proxy endpoints
     const appHtmlRes = await fetch(`${baseUrl}/app`);
     assert.equal(appHtmlRes.status, 200);
     const appHtmlText = await appHtmlRes.text();
     assert.ok(appHtmlText.includes('DesktopMemo 在线工作台'));
     assert.ok(appHtmlText.includes('id="wsAuthDialog"'));
+    assert.ok(appHtmlText.includes('id="tab-account"'), '/app must include dedicated account hub tab');
+    assert.ok(appHtmlText.includes('id="wsQuickAddForm"'), '/app must include quick-add form');
+    assert.ok(appHtmlText.includes('data-theme-toggle'), '/app must include Sun/Moon orb toggle');
     assert.ok(appHtmlText.includes('viewport-fit=cover'));
 
     const wsCssRes = await fetch(`${baseUrl}/workspace.css`);
     assert.equal(wsCssRes.status, 200);
     const wsJsRes = await fetch(`${baseUrl}/workspace.js`);
     assert.equal(wsJsRes.status, 200);
+    const wsJsText = await wsJsRes.text();
+    assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
+    assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');
 
     const aiToken = adminReg.json.token;
+
+    const authedHomeRes = await fetch(`${baseUrl}/`, {
+      headers: { Authorization: `Bearer ${aiToken}` },
+      redirect: 'manual',
+    });
+    assert.equal(authedHomeRes.status, 302, 'Authenticated GET / must redirect to /app');
+    assert.equal(authedHomeRes.headers.get('location'), '/app');
+
+    const authedHomeBypassRes = await fetch(`${baseUrl}/?home=1`, {
+      headers: { Authorization: `Bearer ${aiToken}` },
+      redirect: 'manual',
+    });
+    assert.equal(authedHomeBypassRes.status, 200, 'Authenticated GET /?home=1 must still serve homepage');
 
     const mockAiServer = http.createServer((req, res) => {
       let body = '';

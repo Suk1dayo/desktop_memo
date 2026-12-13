@@ -243,6 +243,16 @@ async function createServer(options = {}) {
       if (await handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sendJson, getAuthUser)) return;
       if (await handleAiRoute(req, res, ctx, pathname, readJsonBody, sendJson)) return;
       if (await handleReleaseAndAdminRoute(req, res, ctx, pathname, query, readJsonBody, sendJson, getClientIp)) return;
+      if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/' || pathname === '/index.html')) {
+        if (query.get('home') !== '1' && !query.get('auth')) {
+          const authedUser = getAuthUser(req, ctx);
+          if (authedUser) {
+            res.writeHead(302, { Location: '/app', 'Cache-Control': 'no-store' });
+            res.end();
+            return;
+          }
+        }
+      }
       if (tryServeStatic(req, res, ctx, pathname)) return;
 
       if (pathname.startsWith('/api/')) {

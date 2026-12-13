@@ -4,22 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>DesktopMemo · 在线工作台</title>
-  <meta name="description" content="DesktopMemo 云端在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签与 AI 截图提取。">
-  <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="stylesheet" href="/workspace.css">
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('dm_theme_v3') || 'system';
-        if (t === 'light' || t === 'dark') {
-          document.documentElement.setAttribute('data-theme', t);
+        var cs = localStorage.getItem('color-scheme');
+        if (cs !== 'light' && cs !== 'dark') {
+          var legacy = localStorage.getItem('dm_theme_v3');
+          if (legacy === 'light' || legacy === 'dark') {
+            cs = legacy;
+            localStorage.setItem('color-scheme', cs);
+            localStorage.removeItem('dm_theme_v3');
+          } else {
+            cs = 'light dark';
+          }
+        }
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.content = cs;
+        if (cs === 'light' || cs === 'dark') {
+          document.documentElement.setAttribute('data-theme', cs);
         } else {
           document.documentElement.removeAttribute('data-theme');
         }
       } catch (e) {}
     })();
   </script>
+  <title>DesktopMemo · 用户空间与在线工作台</title>
+  <meta name="description" content="DesktopMemo 云端用户空间与在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签、AI 截图提取与个人云端设置。">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
   <div id="wsBootMask" class="ws-boot-mask" role="status" aria-live="polite">
@@ -129,7 +141,7 @@
       <div class="ws-auth-links">
         <a href="/?auth=register">注册账号 / 忘记密码</a>
         <a href="/download">下载桌面客户端</a>
-        <a href="/">返回官网首页</a>
+        <a href="/?home=1">返回官网介绍</a>
       </div>
     </div>
   </dialog>
@@ -137,7 +149,7 @@
   <!-- 工作台主界面 -->
   <div id="wsApp" class="ws-shell hidden">
     <aside class="ws-sidebar" aria-label="工作台导航">
-      <a href="/" class="ws-sidebar-brand">
+      <a href="/?home=1" class="ws-sidebar-brand" title="浏览官网介绍">
         <img src="/logo.png" alt="DesktopMemo" class="ws-logo-sm">
         <div>
           <strong>DesktopMemo</strong>
@@ -161,13 +173,16 @@
         <button type="button" class="ws-nav-item" data-tab="extract" role="tab" aria-selected="false">
           <span class="ws-nav-ico">✨</span><span>AI 对话提取</span>
         </button>
+        <button type="button" class="ws-nav-item" data-tab="account" role="tab" aria-selected="false">
+          <span class="ws-nav-ico">👤</span><span>个人中心</span>
+        </button>
       </nav>
 
       <div class="ws-sidebar-footer">
-        <div class="ws-user-box">
+        <button type="button" class="ws-user-box ws-user-box-btn" id="wsSidebarUserBtn" title="打开个人中心与账号设置">
           <div class="ws-user-name" id="wsUserName">—</div>
           <div class="ws-user-email" id="wsUserEmail">—</div>
-        </div>
+        </button>
         <div class="ws-sidebar-links">
           <a href="/admin" id="wsAdminLink" class="btn btn-secondary btn-xs hidden">管理后台</a>
           <a href="/download" class="btn btn-ghost btn-xs">下载客户端</a>
@@ -185,11 +200,7 @@
         </div>
 
         <div class="ws-topbar-actions">
-          <div class="theme-segmented ws-desktop-only" role="group" aria-label="界面主题">
-            <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="true">跟随</button>
-            <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="false">浅色</button>
-            <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="false">深色</button>
-          </div>
+          <button type="button" class="dm-theme-orb" data-theme-toggle aria-label="切换明暗主题"></button>
           <button type="button" id="wsSyncBtn" class="btn btn-secondary btn-sm">↻ 同步</button>
           <button type="button" id="wsAiSortBtn" class="btn btn-secondary btn-sm ws-desktop-only">✨ AI 排序</button>
           <button type="button" id="wsAiConfigBtn" class="btn btn-ghost btn-sm ws-desktop-only">⚙ AI 配置</button>
@@ -208,6 +219,16 @@
         <!-- 1. 四象限视图 -->
         <section id="tab-quadrants" class="ws-view active">
           <div class="ws-stats-strip" id="wsStatsStrip"></div>
+          <form id="wsQuickAddForm" class="ws-quick-add" novalidate>
+            <input id="wsQuickAddInput" type="text" maxlength="120" placeholder="随手记一条新待办，按 Enter 直接加入象限并同步…" aria-label="快速新建待办标题" required>
+            <select id="wsQuickAddQuad" aria-label="选择四象限">
+              <option value="1">Q1 · 重要且紧急</option>
+              <option value="2" selected>Q2 · 重要不紧急</option>
+              <option value="3">Q3 · 紧急不重要</option>
+              <option value="4">Q4 · 不重要不紧急</option>
+            </select>
+            <button type="submit" id="wsQuickAddBtn" class="btn btn-primary btn-sm">+ 速记</button>
+          </form>
           <div class="ws-quad-grid" id="wsQuadGrid">
             <article class="ws-quad-card" data-q="1">
               <header class="ws-quad-head">
@@ -330,6 +351,121 @@
             </section>
           </div>
         </section>
+
+        <!-- 6. 个人中心与云端设置（登录后专属主页） -->
+        <section id="tab-account" class="ws-view hidden">
+          <div class="ws-account-grid">
+            <article class="ws-panel ws-acc-hero">
+              <div class="ws-acc-identity">
+                <div class="ws-acc-avatar" id="wsAccAvatar">U</div>
+                <div>
+                  <h3 id="wsAccDisplayName" class="ws-acc-name">—</h3>
+                  <p id="wsAccEmail" class="ws-muted-sm">—</p>
+                </div>
+                <span class="ws-acc-pill">● https://gyer.top 永久同步</span>
+              </div>
+              <div class="ws-acc-stats">
+                <div><small>当前同步版本</small><strong id="wsAccSyncVer">-</strong></div>
+                <div><small>待办任务</small><strong id="wsAccTaskCount">0</strong></div>
+                <div><small>云端便签</small><strong id="wsAccNoteCount">0</strong></div>
+                <div><small>课表课程</small><strong id="wsAccCourseCount">0</strong></div>
+              </div>
+              <div class="ws-acc-actions">
+                <button type="button" id="wsAccSyncNowBtn" class="btn btn-primary btn-sm">↻ 立即双向同步</button>
+                <button type="button" id="wsAccExportBtn" class="btn btn-secondary btn-sm">导出 JSON 备份</button>
+                <a href="/?home=1" class="btn btn-ghost btn-sm">查看官网介绍</a>
+              </div>
+            </article>
+
+            <article class="ws-panel">
+              <div class="ws-panel-head">
+                <h3>外观主题与动效</h3>
+                <button type="button" class="dm-theme-orb" data-theme-toggle aria-label="切换明暗主题"></button>
+              </div>
+              <p class="ws-muted-sm">点击右上角太阳/月亮按钮即可从按钮圆心触发全屏昼夜波纹切换，或选择长期偏好：</p>
+              <div class="theme-segmented" role="group" aria-label="长期主题偏好">
+                <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="true">跟随系统</button>
+                <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="false">浅色</button>
+                <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="false">深色</button>
+              </div>
+            </article>
+
+            <form id="wsAccAiForm" class="ws-panel" novalidate>
+              <div class="ws-panel-head">
+                <h3>云端 AI 与教务设置</h3>
+                <span class="ws-acc-pill">AES-256 加密托管</span>
+              </div>
+              <div class="ws-form-row">
+                <div class="ws-field">
+                  <label for="wsAccAiPreset">AI 服务预设</label>
+                  <select id="wsAccAiPreset">
+                    <option value="deepseek">DeepSeek (deepseek-chat)</option>
+                    <option value="deepseek_reasoner">DeepSeek Reasoner</option>
+                    <option value="openai">OpenAI (gpt-4o-mini)</option>
+                    <option value="siliconflow">硅基流动 SiliconFlow</option>
+                    <option value="qwen">通义千问 DashScope</option>
+                    <option value="custom">自定义兼容接口</option>
+                  </select>
+                </div>
+                <div class="ws-field">
+                  <label for="wsAccAiModel">模型名称</label>
+                  <input id="wsAccAiModel" type="text" required placeholder="deepseek-chat">
+                </div>
+              </div>
+              <div class="ws-field">
+                <label for="wsAccAiBaseUrl">API Base URL</label>
+                <input id="wsAccAiBaseUrl" type="url" required placeholder="https://api.deepseek.com">
+              </div>
+              <div class="ws-field">
+                <label for="wsAccAiKey">API Key</label>
+                <input id="wsAccAiKey" type="password" autocomplete="off" placeholder="留空表示保持云端已加密保存的 Key">
+                <small id="wsAccAiKeyHint" class="ws-muted-sm"></small>
+              </div>
+              <div class="ws-field">
+                <label for="wsAccMisUrl">高校教务 MIS 地址（选填）</label>
+                <input id="wsAccMisUrl" type="url" placeholder="https://mis.bjtu.edu.cn/...">
+              </div>
+              <label class="ws-check">
+                <input id="wsAccMisEnabled" type="checkbox">
+                <span>在桌面端开启 MIS 课表直连</span>
+              </label>
+              <div id="wsAccAiStatus" class="ws-status hidden" role="status"></div>
+              <div class="ws-dialog-foot">
+                <button type="button" id="wsAccAiTestBtn" class="btn btn-secondary btn-sm">测试连通</button>
+                <button type="submit" class="btn btn-primary btn-sm">保存云端设置</button>
+              </div>
+            </form>
+
+            <div class="ws-panel">
+              <div class="ws-panel-head">
+                <h3>账号安全与微信绑定</h3>
+              </div>
+              <div id="wsAccWxBox" class="ws-acc-sub hidden">
+                <p id="wsAccWxStatus" class="ws-muted-sm">正在读取微信绑定状态…</p>
+                <button type="button" id="wsAccWxUnbindBtn" class="btn btn-secondary btn-xs hidden">解除微信绑定</button>
+              </div>
+              <form id="wsAccPwForm" class="ws-form" novalidate>
+                <div class="ws-field">
+                  <label for="wsAccCurPw">当前密码</label>
+                  <input id="wsAccCurPw" type="password" autocomplete="current-password" required>
+                </div>
+                <div class="ws-field">
+                  <label for="wsAccNewPw">新密码（至少 8 位）</label>
+                  <input id="wsAccNewPw" type="password" autocomplete="new-password" minlength="8" required>
+                </div>
+                <div id="wsAccPwStatus" class="ws-status hidden" role="status"></div>
+                <button type="submit" class="btn btn-secondary btn-sm">更新登录密码</button>
+              </form>
+              <div class="ws-acc-danger">
+                <div>
+                  <strong>永久注销账号</strong>
+                  <p class="ws-muted-sm">立即清除云端任务、课表、密钥与附件，不可恢复。</p>
+                </div>
+                <button type="button" id="wsAccDeleteOpenBtn" class="btn btn-danger btn-xs">注销账号</button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -340,6 +476,7 @@
       <button type="button" class="ws-mob-tab" data-tab="timetable">课表</button>
       <button type="button" class="ws-mob-tab" data-tab="notes">便签</button>
       <button type="button" class="ws-mob-tab" data-tab="extract">AI提取</button>
+      <button type="button" class="ws-mob-tab" data-tab="account">我的</button>
     </nav>
   </div>
 
@@ -609,14 +746,35 @@
         </div>
       </div>
       <div class="ws-mob-menu-actions">
+        <button type="button" id="wsMobAccountBtn" class="btn btn-secondary">👤 个人中心与云端设置</button>
         <button type="button" id="wsMobAiSortBtn" class="btn btn-secondary">✨ AI 智能排序</button>
         <button type="button" id="wsMobAiConfigBtn" class="btn btn-secondary">⚙ 云端 AI 模型设置</button>
         <a href="/admin" id="wsMobAdminLink" class="btn btn-secondary hidden">管理后台</a>
         <a href="/download" class="btn btn-ghost">下载桌面客户端</a>
-        <a href="/" class="btn btn-ghost">返回官网首页</a>
+        <a href="/?home=1" class="btn btn-ghost">查看官网介绍</a>
         <button type="button" id="wsMobLogoutBtn" class="btn btn-danger">退出登录</button>
       </div>
     </div>
+  </dialog>
+
+  <!-- 注销账号确认弹窗 -->
+  <dialog id="wsDeleteAccountDialog" closedby="any" aria-labelledby="wsDeleteAccTitle">
+    <form id="wsDeleteAccountForm" class="ws-dialog-box" novalidate>
+      <header class="ws-dialog-head">
+        <h3 id="wsDeleteAccTitle">确认永久注销云端账号</h3>
+        <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="wsDeleteAccountDialog" aria-label="关闭">✕</button>
+      </header>
+      <p class="ws-muted-sm">此操作不可撤销，将立即清空云端待办、便签、课表与加密密钥。</p>
+      <div class="ws-field">
+        <label for="wsDeleteAccPw">请输入当前登录密码确认</label>
+        <input id="wsDeleteAccPw" type="password" autocomplete="current-password" required>
+      </div>
+      <div id="wsDeleteAccErr" class="ws-status err hidden" role="status"></div>
+      <footer class="ws-dialog-foot">
+        <button type="button" class="btn btn-ghost" data-close-dialog="wsDeleteAccountDialog">取消</button>
+        <button type="submit" class="btn btn-danger">确认永久注销</button>
+      </footer>
+    </form>
   </dialog>
 
   <!-- 附件大图预览 -->
@@ -627,6 +785,7 @@
     </div>
   </dialog>
 
+  <script src="/theme-fx.js"></script>
   <script src="/workspace.js"></script>
 </body>
 </html>
