@@ -309,8 +309,8 @@ namespace DesktopMemo
                 var undoToast = new UndoToastWindow("测试日程", "claude_warm");
 
                 AssertTrue(dash != null && sticky != null && dlg != null && chatDlg != null && toast != null && undoToast != null, "All WPF windows constructed");
-                AssertEqual("3.10.0", AppMeta.Version, "AppMeta.Version must be 3.10.0");
-                AssertEqual("v3.10", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.10");
+                AssertEqual("3.11.0", AppMeta.Version, "AppMeta.Version must be 3.11.0");
+                AssertEqual("v3.11", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.11");
                 AssertEqual(System.Windows.ResizeMode.CanResize, dash.ResizeMode, "Dashboard ResizeMode must be CanResize");
                 AssertEqual(System.Windows.ResizeMode.CanResize, sticky.ResizeMode, "Sticky ResizeMode must be CanResize");
                 AssertEqual(System.Windows.WindowStyle.None, dash.WindowStyle, "Dashboard WindowStyle must be None (no Win32 close button)");
@@ -866,16 +866,16 @@ namespace DesktopMemo
 
         private static void TestV3Beta1CloudAndUpdate()
         {
-            AssertEqual("v3.10", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.10");
+            AssertEqual("v3.11", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.11");
             AssertTrue(!string.IsNullOrWhiteSpace(AppMeta.BuiltInCloudServerUrl), "AppMeta.BuiltInCloudServerUrl must be populated");
             AssertEqual("https://gyer.top", CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl), "BuiltInCloudServerUrl must default to https://gyer.top");
-            AssertEqual(true, CloudSyncService.HasVersionDifference("3.10.1", "v3.10"), "3.10.1 differs from v3.10");
-            AssertEqual(false, CloudSyncService.HasVersionDifference("3.10.0", "v3.10"), "3.10.0 matches v3.10");
-            AssertEqual(true, CloudSyncService.HasVersionDifference("v3.10", "3.0.0"), "v3.10 differs from 3.0.0");
-            AssertTrue(CloudSyncService.CompareVersions("3.10.1", "v3.10") > 0, "3.10.1 > v3.10");
-            AssertTrue(CloudSyncService.CompareVersions("v3.10", "3.0.0") > 0, "v3.10 > 3.0.0");
-            AssertTrue(CloudSyncService.CompareVersions("v3.10", "V3Beta1 Fixed") > 0, "v3.10 > V3Beta1 Fixed");
-            AssertTrue(CloudSyncService.CompareVersions("v3.10", "2.11") > 0, "v3.10 > 2.11");
+            AssertEqual(true, CloudSyncService.HasVersionDifference("3.11.1", "v3.11"), "3.11.1 differs from v3.11");
+            AssertEqual(false, CloudSyncService.HasVersionDifference("3.11.0", "v3.11"), "3.11.0 matches v3.11");
+            AssertEqual(true, CloudSyncService.HasVersionDifference("v3.11", "3.0.0"), "v3.11 differs from 3.0.0");
+            AssertTrue(CloudSyncService.CompareVersions("3.11.1", "v3.11") > 0, "3.11.1 > v3.11");
+            AssertTrue(CloudSyncService.CompareVersions("v3.11", "3.0.0") > 0, "v3.11 > 3.0.0");
+            AssertTrue(CloudSyncService.CompareVersions("v3.11", "V3Beta1 Fixed") > 0, "v3.11 > V3Beta1 Fixed");
+            AssertTrue(CloudSyncService.CompareVersions("v3.11", "2.11") > 0, "v3.11 > 2.11");
 
             int maxHz = Win32Native.GetMaxMonitorRefreshRate();
             AssertTrue(maxHz >= 60 && maxHz <= 240, "GetMaxMonitorRefreshRate within [60,240]");
@@ -899,7 +899,7 @@ namespace DesktopMemo
                     CloudSyncEnabled = false,
                     CloudSyncVersion = 5,
                     AutoCheckUpdates = true,
-                    SkippedUpdateVersion = "3.10.1",
+                    SkippedUpdateVersion = "3.11.1",
                     HasCompletedOnboarding = true
                 };
                 storage.SaveConfig(cfg);
@@ -909,7 +909,7 @@ namespace DesktopMemo
                 AssertEqual(true, loaded.CloudSyncEnabled, "CloudSyncEnabled stays permanently enabled");
                 AssertEqual(true, loaded.HasCompletedOnboarding, "HasCompletedOnboarding roundtrip");
                 AssertEqual(5, loaded.CloudSyncVersion, "CloudSyncVersion roundtrip");
-                AssertEqual("3.10.1", loaded.SkippedUpdateVersion, "SkippedUpdateVersion roundtrip");
+                AssertEqual("3.11.1", loaded.SkippedUpdateVersion, "SkippedUpdateVersion roundtrip");
 
                 var controller = new TrayAndAppController(storage);
                 var accDlg = new CloudAccountDialog(controller, null);
