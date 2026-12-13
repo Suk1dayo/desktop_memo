@@ -1,9 +1,101 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { encryptJson, decryptJson, sha256Hex } = require('./crypto');
+const {
+  encryptJson,
+  decryptJson,
+  isEncryptedEnvelope,
+  encryptJsonEnvelope,
+  decryptJsonEnvelope,
+  isEncryptedBuffer,
+  encryptBuffer,
+  decryptBuffer,
+  sha256Hex,
+} = require('./crypto');
 
 const KEEP_EXISTING_SENTINEL = '__KEEP_EXISTING__';
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
+function syncDataAad(userId) {
+  return `${userId}:sync_data`;
+}
+
+function syncTombstonesAad(userId) {
+  return `${userId}:sync_tombstones`;
+}
+
+function attachmentAad(userId, safeName) {
+  return `${userId}:attachment:${safeName}`;
+}
+
+function encodeSyncPayload(ctx, userId, dataObj, tombstonesObj = {}) {
+  const keyHex = ctx.config.security.masterKeyHex;
+  return {
+    dataJson: encryptJsonEnvelope(dataObj, keyHex, syncDataAad(userId)),
+    tombstonesJson: encryptJsonEnvelope(tombstonesObj || {}, keyHex, syncTombstonesAad(userId)),
+  };
+}
+
+function decodeSyncRow(ctx, userId, row) {
+  const keyHex = ctx.config.security.masterKeyHex;
+  return {
+    data: decryptJsonEnvelope(row ? row.data_json : null, keyHex, syncDataAad(userId), createEmptyAppData()),
+    deletedIds: decryptJsonEnvelope(row ? row.tombstones_json : null, keyHex, syncTombstonesAad(userId), {}),
+  };
+}
+
+function migratePlaintextStorageToEncrypted(ctx) {
+  const keyHex = ctx.config.security.masterKeyHex;
+  let migratedSyncRows = 0;
+  let migratedAttachments = 0;
+
+  const syncRows = ctx.db.sqlite.prepare(
+    'SELECT user_id, data_json, tombstones_json FROM user_sync_state'
+  ).all();
+
+  const pendingSyncUpdates = [];
+  for (const row of syncRows) {
+    if (!isEncryptedEnvelope(row.data_json) || !isEncryptedEnvelope(row.tombstones_json)) {
+      const decoded = decodeSyncRow(ctx, row.user_id, row);
+      const encoded = encodeSyncPayload(ctx, row.user_id, decoded.data, decoded.deletedIds);
+      pendingSyncUpdates.push({
+        userId: row.user_id,
+        dataJson: encoded.dataJson,
+        tombstonesJson: encoded.tombstonesJson,
+      });
+    }
+  }
+
+  if (pendingSyncUpdates.length > 0) {
+    ctx.db.withTransaction((sqlite) => {
+      const stmt = sqlite.prepare(
+        'UPDATE user_sync_state SET data_json = ?, tombstones_json = ? WHERE user_id = ?'
+      );
+      for (const item of pendingSyncUpdates) {
+        stmt.run(item.dataJson, item.tombstonesJson, item.userId);
+        migratedSyncRows++;
+      }
+    });
+  }
+
+  const attachRows = ctx.db.sqlite.prepare(
+    'SELECT user_id, file_name FROM user_attachments'
+  ).all();
+
+  for (const row of attachRows) {
+    const filePath = path.join(ctx.paths.attachmentsDir, row.user_id, row.file_name);
+    if (!fs.existsSync(filePath)) continue;
+    const raw = fs.readFileSync(filePath);
+    if (!isEncryptedBuffer(raw)) {
+      const encrypted = encryptBuffer(raw, keyHex, attachmentAad(row.user_id, row.file_name));
+      const tmpPath = `${filePath}.enc.tmp`;
+      fs.writeFileSync(tmpPath, encrypted);
+      fs.renameSync(tmpPath, filePath);
+      migratedAttachments++;
+    }
+  }
+
+  return { migratedSyncRows, migratedAttachments };
+}
 
 function createEmptyAppData() {
   return {
@@ -164,16 +256,17 @@ function getOrInitSyncRow(ctx, userId) {
   ).get(userId);
   if (!row) {
     const empty = createEmptyAppData();
+    const encoded = encodeSyncPayload(ctx, userId, empty, {});
     const nowIso = new Date().toISOString();
     ctx.db.sqlite.prepare(`
       INSERT INTO user_sync_state (user_id, schema_version, sync_version, data_json, tombstones_json, updated_at)
-      VALUES (?, 3, 1, ?, '{}', ?)
-    `).run(userId, JSON.stringify(empty), nowIso);
+      VALUES (?, 3, 1, ?, ?, ?)
+    `).run(userId, encoded.dataJson, encoded.tombstonesJson, nowIso);
     row = {
       schema_version: 3,
       sync_version: 1,
-      data_json: JSON.stringify(empty),
-      tombstones_json: '{}',
+      data_json: encoded.dataJson,
+      tombstones_json: encoded.tombstonesJson,
       updated_at: nowIso,
     };
   }
@@ -210,13 +303,14 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
 
   if (req.method === 'GET' && pathname === '/api/sync/state') {
     const row = getOrInitSyncRow(ctx, user.id);
+    const decoded = decodeSyncRow(ctx, user.id, row);
     sendJson(res, 200, {
       ok: true,
       syncVersion: row.sync_version,
       schemaVersion: row.schema_version,
       updatedAtIso: row.updated_at,
-      data: JSON.parse(row.data_json || '{}'),
-      deletedIds: JSON.parse(row.tombstones_json || '{}'),
+      data: decoded.data,
+      deletedIds: decoded.deletedIds,
     });
     return true;
   }
@@ -228,8 +322,9 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
 
     const result = ctx.db.withTransaction((sqlite) => {
       const existing = getOrInitSyncRow(ctx, user.id);
-      const serverData = JSON.parse(existing.data_json || '{}');
-      const serverDeleted = JSON.parse(existing.tombstones_json || '{}');
+      const decodedExisting = decodeSyncRow(ctx, user.id, existing);
+      const serverData = decodedExisting.data;
+      const serverDeleted = decodedExisting.deletedIds;
 
       const mergedDeleted = {
         Tasks: mergeTombstones(serverDeleted.Tasks, clientDeleted.Tasks),
@@ -246,6 +341,7 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
 
       const nextVersion = (Number(existing.sync_version) || 0) + 1;
       const nowIso = new Date().toISOString();
+      const encoded = encodeSyncPayload(ctx, user.id, mergedData, mergedDeleted);
 
       sqlite.prepare(`
         UPDATE user_sync_state
@@ -254,8 +350,8 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
       `).run(
         mergedData.SchemaVersion,
         nextVersion,
-        JSON.stringify(mergedData),
-        JSON.stringify(mergedDeleted),
+        encoded.dataJson,
+        encoded.tombstonesJson,
         nowIso,
         user.id
       );
@@ -348,7 +444,12 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
     const userDir = path.join(ctx.paths.attachmentsDir, user.id);
     fs.mkdirSync(userDir, { recursive: true });
     const targetPath = path.join(userDir, safeName);
-    fs.writeFileSync(targetPath, buffer);
+    const encryptedBuf = encryptBuffer(
+      buffer,
+      ctx.config.security.masterKeyHex,
+      attachmentAad(user.id, safeName)
+    );
+    fs.writeFileSync(targetPath, encryptedBuf);
 
     const hash = sha256Hex(buffer);
     const nowIso = new Date().toISOString();
@@ -397,12 +498,25 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
         sendJson(res, 404, { error: 'NOT_FOUND', message: '附件不存在' });
         return true;
       }
+      let plainBuf;
+      try {
+        const rawOnDisk = fs.readFileSync(filePath);
+        plainBuf = decryptBuffer(
+          rawOnDisk,
+          ctx.config.security.masterKeyHex,
+          attachmentAad(user.id, safeName)
+        );
+      } catch {
+        sendJson(res, 500, { error: 'DECRYPT_FAILED', message: '附件解密失败' });
+        return true;
+      }
       res.writeHead(200, {
         'Content-Type': row.mime_type || 'application/octet-stream',
-        'Content-Length': String(row.file_size),
+        'Content-Length': String(plainBuf.length),
+        'Cache-Control': 'private, no-store',
         'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`,
       });
-      fs.createReadStream(filePath).pipe(res);
+      res.end(plainBuf);
       return true;
     }
 
@@ -416,12 +530,13 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
 
   if (req.method === 'GET' && pathname === '/api/sync/export') {
     const syncRow = getOrInitSyncRow(ctx, user.id);
+    const decoded = decodeSyncRow(ctx, user.id, syncRow);
     const includeConfig = query.get('includeConfig') === '1';
     const exportPayload = {
       exportedAt: new Date().toISOString(),
       account: { id: user.id, email: user.email, nickname: user.nickname },
       syncVersion: syncRow.sync_version,
-      data: JSON.parse(syncRow.data_json || '{}'),
+      data: decoded.data,
     };
     if (includeConfig) {
       exportPayload.cloudConfig = loadDecryptedCloudConfig(ctx, user.id).config;
@@ -444,6 +559,9 @@ module.exports = {
   KEEP_EXISTING_SENTINEL,
   createEmptyAppData,
   createDefaultCloudConfig,
+  encodeSyncPayload,
+  decodeSyncRow,
+  migratePlaintextStorageToEncrypted,
   getOrInitSyncRow,
   loadDecryptedCloudConfig,
   handleSyncRoute,

@@ -12,7 +12,7 @@ const {
   generateUserId,
 } = require('./crypto');
 const { sendVerificationCodeEmail } = require('./smtp');
-const { createEmptyAppData } = require('./sync');
+const { createEmptyAppData, encodeSyncPayload, decodeSyncRow } = require('./sync');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -393,6 +393,7 @@ async function handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, 
     const passwordHash = hashPassword(password);
     const displayNick = nickname || email.split('@')[0].slice(0, 24);
     const emptyData = createEmptyAppData();
+    const encodedEmpty = encodeSyncPayload(ctx, userId, emptyData, {});
 
     ctx.db.withTransaction((sqlite) => {
       sqlite.prepare('UPDATE email_codes SET used = 1 WHERE id = ?').run(codeCheck.codeRowId);
@@ -402,8 +403,8 @@ async function handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, 
       `).run(userId, email, passwordHash, displayNick, nowIso, nowIso, nowIso);
       sqlite.prepare(`
         INSERT INTO user_sync_state (user_id, schema_version, sync_version, data_json, tombstones_json, updated_at)
-        VALUES (?, 3, 1, ?, '{}', ?)
-      `).run(userId, JSON.stringify(emptyData), nowIso);
+        VALUES (?, 3, 1, ?, ?, ?)
+      `).run(userId, encodedEmpty.dataJson, encodedEmpty.tombstonesJson, nowIso);
     });
 
     const userRow = ctx.db.sqlite.prepare('SELECT * FROM users WHERE id = ?').get(userId);
@@ -528,7 +529,7 @@ async function handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, 
       return true;
     }
     const syncRow = ctx.db.sqlite.prepare(
-      'SELECT sync_version, data_json, updated_at FROM user_sync_state WHERE user_id = ?'
+      'SELECT sync_version, data_json, tombstones_json, updated_at FROM user_sync_state WHERE user_id = ?'
     ).get(user.id);
     let syncSummary = {
       syncVersion: 0,
@@ -539,7 +540,7 @@ async function handleAuthRoute(req, res, ctx, pathname, readJsonBody, sendJson, 
     };
     if (syncRow) {
       try {
-        const parsed = JSON.parse(syncRow.data_json || '{}');
+        const parsed = decodeSyncRow(ctx, user.id, syncRow).data || {};
         syncSummary = {
           syncVersion: syncRow.sync_version || 0,
           taskCount: Array.isArray(parsed.Tasks) ? parsed.Tasks.length : 0,

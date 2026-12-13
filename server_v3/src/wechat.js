@@ -9,7 +9,7 @@ const {
   issueUserToken,
   getAuthUser,
 } = require('./auth');
-const { createEmptyAppData } = require('./sync');
+const { createEmptyAppData, encodeSyncPayload } = require('./sync');
 
 const QR_TTL_MS = 300 * 1000;
 const BIND_TTL_MS = 600 * 1000;
@@ -617,6 +617,7 @@ async function handleWeChatRoute(req, res, ctx, pathname, query, readJsonBody, s
     const displayNick = nickname || row.wx_nickname || `微信用户_${userId.slice(-4)}`;
     const nowIso = new Date().toISOString();
     const emptyData = createEmptyAppData();
+    const encodedEmpty = encodeSyncPayload(ctx, userId, emptyData, {});
 
     ctx.db.withTransaction((sqlite) => {
       sqlite.prepare(`
@@ -625,8 +626,8 @@ async function handleWeChatRoute(req, res, ctx, pathname, query, readJsonBody, s
       `).run(userId, syntheticEmail, randomPwHash, displayNick, nowIso, nowIso, nowIso);
       sqlite.prepare(`
         INSERT INTO user_sync_state (user_id, schema_version, sync_version, data_json, tombstones_json, updated_at)
-        VALUES (?, 3, 1, ?, '{}', ?)
-      `).run(userId, JSON.stringify(emptyData), nowIso);
+        VALUES (?, 3, 1, ?, ?, ?)
+      `).run(userId, encodedEmpty.dataJson, encodedEmpty.tombstonesJson, nowIso);
       upsertOAuthBinding(sqlite, {
         userId,
         openid: row.openid,

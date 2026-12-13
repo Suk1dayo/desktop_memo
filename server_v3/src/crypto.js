@@ -118,6 +118,88 @@ function decryptJson(record, masterKeyHex, aad = '') {
   return JSON.parse(decrypted.toString('utf8'));
 }
 
+const ENVELOPE_MARKER = 'aes-256-gcm:v1';
+const ATTACH_MAGIC = Buffer.from('DME1', 'ascii');
+
+function isEncryptedEnvelope(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      parsed &&
+      typeof parsed === 'object' &&
+      parsed.__dm_enc === ENVELOPE_MARKER &&
+      typeof parsed.iv === 'string' &&
+      typeof parsed.authTag === 'string' &&
+      typeof parsed.ciphertext === 'string'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function encryptJsonEnvelope(obj, masterKeyHex, aad = '') {
+  return JSON.stringify({
+    __dm_enc: ENVELOPE_MARKER,
+    ...encryptJson(obj, masterKeyHex, aad),
+  });
+}
+
+function decryptJsonEnvelope(raw, masterKeyHex, aad = '', fallback = {}) {
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === 'string' && !raw.trim()) return fallback;
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    parsed.__dm_enc === ENVELOPE_MARKER &&
+    typeof parsed.iv === 'string' &&
+    typeof parsed.authTag === 'string' &&
+    typeof parsed.ciphertext === 'string'
+  ) {
+    return decryptJson(parsed, masterKeyHex, aad);
+  }
+  return parsed && typeof parsed === 'object' ? parsed : fallback;
+}
+
+function isEncryptedBuffer(buf) {
+  return Buffer.isBuffer(buf) && buf.length >= 32 && buf.subarray(0, 4).equals(ATTACH_MAGIC);
+}
+
+function encryptBuffer(plainBuf, masterKeyHex, aad = '') {
+  const key = Buffer.from(String(masterKeyHex), 'hex');
+  if (key.length !== 32) {
+    throw new Error('AES-256-GCM masterKeyHex must be 32 bytes (64 hex chars)');
+  }
+  const input = Buffer.isBuffer(plainBuf) ? plainBuf : Buffer.from(plainBuf || '');
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  if (aad) {
+    cipher.setAAD(Buffer.from(String(aad), 'utf8'));
+  }
+  const encrypted = Buffer.concat([cipher.update(input), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return Buffer.concat([ATTACH_MAGIC, iv, authTag, encrypted]);
+}
+
+function decryptBuffer(rawBuf, masterKeyHex, aad = '') {
+  if (!Buffer.isBuffer(rawBuf)) return Buffer.alloc(0);
+  if (!isEncryptedBuffer(rawBuf)) return rawBuf;
+  const key = Buffer.from(String(masterKeyHex), 'hex');
+  if (key.length !== 32) {
+    throw new Error('AES-256-GCM masterKeyHex must be 32 bytes (64 hex chars)');
+  }
+  const iv = rawBuf.subarray(4, 16);
+  const authTag = rawBuf.subarray(16, 32);
+  const ciphertext = rawBuf.subarray(32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  if (aad) {
+    decipher.setAAD(Buffer.from(String(aad), 'utf8'));
+  }
+  decipher.setAuthTag(authTag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+}
+
 function sha256Hex(input) {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
@@ -138,6 +220,7 @@ function generateUserId() {
 }
 
 module.exports = {
+  ENVELOPE_MARKER,
   safeEqualStr,
   hashPassword,
   verifyPassword,
@@ -145,6 +228,12 @@ module.exports = {
   verifyJwt,
   encryptJson,
   decryptJson,
+  isEncryptedEnvelope,
+  encryptJsonEnvelope,
+  decryptJsonEnvelope,
+  isEncryptedBuffer,
+  encryptBuffer,
+  decryptBuffer,
   sha256Hex,
   sha256File,
   generateEmailCode,

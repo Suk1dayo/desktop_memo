@@ -8,6 +8,8 @@ const net = require('node:net');
 const { createServer } = require('../src/index');
 const { compareVersions, normalizeVersion } = require('../src/releases');
 const { sendSmtpRaw } = require('../src/smtp');
+const { ENVELOPE_MARKER } = require('../src/crypto');
+const { migratePlaintextStorageToEncrypted } = require('../src/sync');
 
 async function jsonReq(baseUrl, pathname, options = {}) {
   const headers = { ...(options.headers || {}) };
@@ -328,6 +330,66 @@ async function runTests() {
     assert.equal(exportRes.status, 200);
     const exportJson = JSON.parse(await exportRes.text());
     assert.equal(exportJson.data.Tasks.length, 1);
+
+    // 8b. Verify sync_state & attachment are AES-256-GCM encrypted at rest + /api/auth/me summary + legacy migration
+    const syncRawRow = app.ctx.db.sqlite.prepare(
+      'SELECT data_json, tombstones_json FROM user_sync_state WHERE user_id = ?'
+    ).get(regRes.json.user.id);
+    assert.ok(syncRawRow.data_json.includes(ENVELOPE_MARKER), 'data_json must be encrypted at rest');
+    assert.ok(syncRawRow.tombstones_json.includes(ENVELOPE_MARKER), 'tombstones_json must be encrypted at rest');
+    for (const leaked of ['完成实验报告', '记住交作业', '计算机网络', 't2']) {
+      assert.ok(!syncRawRow.data_json.includes(leaked), `Plaintext leak in data_json: ${leaked}`);
+      assert.ok(!syncRawRow.tombstones_json.includes(leaked), `Plaintext leak in tombstones_json: ${leaked}`);
+    }
+
+    const diskAttachPath = path.join(dataDir, 'attachments', regRes.json.user.id, 'syllabus.txt');
+    const diskAttachBytes = fs.readFileSync(diskAttachPath);
+    assert.equal(diskAttachBytes.subarray(0, 4).toString('ascii'), 'DME1', 'Attachment must start with DME1 magic');
+    assert.ok(!diskAttachBytes.toString('utf8').includes('hello syllabus'), 'Attachment must not store plaintext on disk');
+
+    const meSummaryRes = await jsonReq(baseUrl, '/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(meSummaryRes.status, 200);
+    assert.equal(meSummaryRes.json.syncSummary.taskCount, 1);
+    assert.equal(meSummaryRes.json.syncSummary.stickyCount, 1);
+    assert.equal(meSummaryRes.json.syncSummary.courseCount, 1);
+
+    // Simulate legacy plaintext rows & file, verify auto-migration encrypts them losslessly
+    const legacyPlainData = {
+      SchemaVersion: 3,
+      Tasks: [{ Id: 't-legacy', Title: '历史明文待办', Quadrant: 2 }],
+      StickyNotes: [{ Id: 's-legacy', Title: '历史便签', Content: '旧数据平滑迁移' }],
+      Timetable: { SemesterName: '2026秋', Courses: [{ Id: 'c-legacy', Name: '数值分析', DayOfWeek: 2, StartSection: 3, EndSection: 4 }] },
+    };
+    app.ctx.db.sqlite.prepare('UPDATE user_sync_state SET data_json = ?, tombstones_json = ? WHERE user_id = ?')
+      .run(JSON.stringify(legacyPlainData), JSON.stringify({ Tasks: { old1: 123 } }), regRes.json.user.id);
+    fs.writeFileSync(diskAttachPath, Buffer.from('legacy plain text', 'utf8'));
+
+    const migRes = migratePlaintextStorageToEncrypted(app.ctx);
+    assert.ok(migRes.migratedSyncRows >= 1);
+    assert.ok(migRes.migratedAttachments >= 1);
+
+    const afterMigRow = app.ctx.db.sqlite.prepare(
+      'SELECT data_json, tombstones_json FROM user_sync_state WHERE user_id = ?'
+    ).get(regRes.json.user.id);
+    assert.ok(afterMigRow.data_json.includes(ENVELOPE_MARKER));
+    assert.ok(afterMigRow.tombstones_json.includes(ENVELOPE_MARKER));
+    assert.ok(!afterMigRow.data_json.includes('历史明文待办'));
+    assert.equal(fs.readFileSync(diskAttachPath).subarray(0, 4).toString('ascii'), 'DME1');
+
+    const stateAfterMig = await jsonReq(baseUrl, '/api/sync/state', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(stateAfterMig.status, 200);
+    assert.equal(stateAfterMig.json.data.Tasks[0].Title, '历史明文待办');
+    assert.equal(stateAfterMig.json.deletedIds.Tasks.old1, 123);
+
+    const attachAfterMig = await fetch(`${baseUrl}/api/sync/attachments/syllabus.txt`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(attachAfterMig.status, 200);
+    assert.equal(await attachAfterMig.text(), 'legacy plain text');
     passed++;
 
     // 9. Admin Auth Elevation, CSRF, Binary Release Upload & Profile Editing

@@ -7,7 +7,7 @@ const { CaptchaStore, RateLimiter } = require('./captcha');
 const { getAuthUser, handleAuthRoute } = require('./auth');
 const { handleWeChatRoute, getWeChatConfig } = require('./wechat');
 const { handleAdminRoute } = require('./admin');
-const { handleSyncRoute } = require('./sync');
+const { handleSyncRoute, migratePlaintextStorageToEncrypted } = require('./sync');
 const { handleAiRoute } = require('./ai');
 const { createReleaseManager, handleReleaseAndAdminRoute } = require('./releases');
 
@@ -161,7 +161,7 @@ function createAppContext(options = {}) {
     if (fs.existsSync(paths.profilePath)) initMtime = fs.statSync(paths.profilePath).mtimeMs;
   } catch {}
 
-  return {
+  const ctx = {
     config,
     paths,
     db,
@@ -172,6 +172,8 @@ function createAppContext(options = {}) {
     _lastProfileStatCheck: Date.now(),
     hooks: options.hooks || {},
   };
+  migratePlaintextStorageToEncrypted(ctx);
+  return ctx;
 }
 
 async function createServer(options = {}) {
