@@ -129,8 +129,9 @@ final class AppStore: ObservableObject {
             await existing.value
             return
         }
-        let task = _Concurrency.Task { @MainActor [weak self] in
-            await self?.executePullRemote(silent: silent)
+        let task = _Concurrency.Task<Void, Never> { @MainActor [weak self] in
+            guard let self else { return }
+            await self.executePullRemote(silent: silent)
         }
         inFlightPullTask = task
         await task.value
