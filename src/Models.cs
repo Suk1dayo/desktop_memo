@@ -1270,7 +1270,7 @@ namespace DesktopMemo
             AiApiKey = "";
             AiModel = "deepseek-flash";
             AiCustomInstruction = "";
-            MisEnabled = false;
+            MisEnabled = true;
             MisUrl = "";
             ShowTodayCoursesInQuadrants = true;
             WeChatExportExePath = "";

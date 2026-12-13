@@ -826,6 +826,7 @@ namespace DesktopMemo
                 tt.Courses[0].ExcludedWeeks.Add(15);
 
                 // 4. Storage round-trip & WPF UI smoke for MIS + Timetable Sticky + Voice Overlay
+                AssertEqual(true, new AppConfig().MisEnabled, "Timetable module enabled by default");
                 var storage = new StorageService(tempDir);
                 var controller = new TrayAndAppController(storage);
                 controller.Config.MisEnabled = true;

@@ -219,7 +219,14 @@ async function runTests() {
     assert.equal(meRes.json.user.email, email);
     passed++;
 
-    // 7. Encrypted Cloud Config (verify raw SQLite has NO plaintext API key + __KEEP_EXISTING__)
+    // 7. Encrypted Cloud Config (verify default MisEnabled=true + NO plaintext API key + __KEEP_EXISTING__)
+    const defaultCfg = await jsonReq(baseUrl, '/api/sync/config', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(defaultCfg.status, 200);
+    assert.equal(defaultCfg.json.configVersion, 0);
+    assert.equal(defaultCfg.json.config.MisEnabled, true);
+
     const putCfg = await jsonReq(baseUrl, '/api/sync/config', {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}` },
@@ -593,6 +600,8 @@ async function runTests() {
     const wsJsText = await wsJsRes.text();
     assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
     assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');
+    assert.ok(wsJsText.includes('MisEnabled') && wsJsText.includes('MisUrl'), 'workspace.js must use MisEnabled and MisUrl');
+    assert.ok(!wsJsText.includes('MisPortalUrl') && !wsJsText.includes('MisAutoSyncEnabled'), 'workspace.js must not use stale MisPortalUrl/MisAutoSyncEnabled keys');
 
     const aiToken = adminReg.json.token;
 

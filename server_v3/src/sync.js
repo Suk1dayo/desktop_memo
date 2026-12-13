@@ -34,7 +34,7 @@ function createDefaultCloudConfig() {
     AiApiKey: '',
     AiModel: 'deepseek-flash',
     AiCustomInstruction: '',
-    MisEnabled: false,
+    MisEnabled: true,
     MisUrl: '',
     ShowTodayCoursesInQuadrants: true,
     SortBy: 'ai',

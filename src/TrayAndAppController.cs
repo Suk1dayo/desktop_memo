@@ -1948,7 +1948,7 @@ namespace DesktopMemo
             Storage.SaveConfig(Config);
 
             CloudConfigResult cfgRes = await CloudSyncService.PullCloudConfigAsync(normUrl, token);
-            if (cfgRes.Success && cfgRes.Config != null)
+            if (cfgRes.Success && cfgRes.Config != null && cfgRes.ConfigVersion > 0)
             {
                 CloudSyncService.ApplyCloudConfigToLocal(cfgRes.Config, Config);
                 Storage.SaveConfig(Config);
@@ -2018,6 +2018,10 @@ namespace DesktopMemo
             if (!cfgRes.Success)
             {
                 return "⚠ 拉取配置失败：" + cfgRes.ErrorMessage;
+            }
+            if (cfgRes.ConfigVersion <= 0)
+            {
+                return "云端尚未保存过配置，已保留当前本地设置";
             }
             if (cfgRes.Config != null)
             {
@@ -2157,7 +2161,12 @@ namespace DesktopMemo
             {
                 Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                 {
-                    if (_dashboardWindow != null) _dashboardWindow.ApplyThemeAndRefreshAll();
+                    if (_dashboardWindow != null)
+                    {
+                        _dashboardWindow.UpdateMisTabVisibility();
+                        _dashboardWindow.ApplyThemeAndRefreshAll();
+                    }
+                    RebuildTrayMenu();
                     RefreshAllViews();
                 }));
             }

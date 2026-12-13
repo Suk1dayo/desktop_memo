@@ -799,8 +799,8 @@
         ? `云端已安全加密保存 API Key（${state.maskedApiKey || '已配置'}），留空表示保持原 Key 不变。`
         : '尚未设置云端 AI API Key，保存后多端可共用 AI 排序与截图提取。';
     }
-    if ($('wsAccMisUrl')) $('wsAccMisUrl').value = cfg.MisPortalUrl || '';
-    if ($('wsAccMisEnabled')) $('wsAccMisEnabled').checked = Boolean(cfg.MisAutoSyncEnabled);
+    if ($('wsAccMisUrl')) $('wsAccMisUrl').value = cfg.MisUrl || '';
+    if ($('wsAccMisEnabled')) $('wsAccMisEnabled').checked = cfg.MisEnabled !== false;
 
     const wx = state.wechatBinding;
     if ($('wsAccWxBox')) {
@@ -1832,8 +1832,8 @@
           AiBaseUrl: $('wsAccAiBaseUrl')?.value.trim() || '',
           AiModel: $('wsAccAiModel')?.value.trim() || '',
           AiApiKey: $('wsAccAiKey')?.value.trim() ? $('wsAccAiKey').value.trim() : '__KEEP_EXISTING__',
-          MisPortalUrl: $('wsAccMisUrl')?.value.trim() || '',
-          MisAutoSyncEnabled: Boolean($('wsAccMisEnabled')?.checked),
+          MisUrl: $('wsAccMisUrl')?.value.trim() || '',
+          MisEnabled: Boolean($('wsAccMisEnabled')?.checked),
         };
         try {
           const resp = await apiJson('/api/sync/config', {

@@ -1189,13 +1189,13 @@ namespace DesktopMemo
             aiBodyStack.Children.Add(_aiTestResultText);
             stack.Children.Add(aiCard);
 
-            // Section 2: MIS Timetable Integration
-            var misCard = CreateSettingsCard("📅 校园 MIS 课程表与教学周");
+            // Section 2: Timetable & Teaching Week Switch
+            var misCard = CreateSettingsCard("📅 课程表与教学周");
             var misStack = (StackPanel)misCard.Child;
 
             _misEnabledBox = new CheckBox
             {
-                Content = "接入学校 MIS 课程表",
+                Content = "启用课程表功能（顶部显示「课程表」标签页）",
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 2, 0, 6)
             };
@@ -1208,14 +1208,7 @@ namespace DesktopMemo
                 _controller.RebuildTrayMenu();
                 UpdateMisTabVisibility();
                 if (_misOptionsPanel != null) _misOptionsPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-                if (enabled)
-                {
-                    _controller.OpenMisImportDialog(this);
-                }
-                else
-                {
-                    RefreshTaskViews();
-                }
+                RefreshTaskViews();
             };
             misStack.Children.Add(_misEnabledBox);
 
@@ -1235,18 +1228,41 @@ namespace DesktopMemo
             };
             misOptStack.Children.Add(_misSummaryText);
 
-            var misBtnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            var openMisDlgBtn = GlassControlStyles.CreateGlassButton("🌐 打开 MIS 登录与课表同步",
+            var misBtnRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var openTabBtn = GlassControlStyles.CreateGlassButton("📅 打开课程表",
+                ThemeService.BrushFromHex("#2563EB"), Brushes.White, null,
+                12, new Thickness(12, 5, 12, 5), 8);
+            openTabBtn.Margin = new Thickness(0, 0, 8, 6);
+            openTabBtn.Click += delegate { SwitchTab(2); };
+
+            var addCourseSettingsBtn = GlassControlStyles.CreateGlassButton("+ 手动添加课程",
+                ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
+                12, new Thickness(12, 5, 12, 5), 8);
+            addCourseSettingsBtn.Margin = new Thickness(0, 0, 8, 6);
+            addCourseSettingsBtn.Click += delegate
+            {
+                var draft = new CourseItem { DayOfWeek = 1, StartSection = 1, EndSection = 2 };
+                if (MisImportDialog.OpenCourseEditorDialog(this, _controller.Data.Timetable, _controller.Config, draft, true))
+                {
+                    _controller.SaveTimetable(_controller.Data.Timetable);
+                    RefreshTaskViews();
+                }
+            };
+
+            var openMisDlgBtn = GlassControlStyles.CreateGlassButton("🌐 从学校 MIS 导入",
                 ThemeService.BrushFromHex("#EFF6FF"), ThemeService.BrushFromHex("#1D4ED8"), ThemeService.BrushFromHex("#BFDBFE"),
                 12, new Thickness(12, 5, 12, 5), 8);
-            openMisDlgBtn.Margin = new Thickness(0, 0, 8, 0);
+            openMisDlgBtn.Margin = new Thickness(0, 0, 8, 6);
             openMisDlgBtn.Click += delegate { _controller.OpenMisImportDialog(this); };
 
             var pinCourseStickyBtn = GlassControlStyles.CreateGlassButton("📌 贴桌面课表便签",
                 ThemeService.BrushFromHex("#F1F5F9"), ThemeService.BrushFromHex("#334155"), ThemeService.BrushFromHex("#CBD5E1"),
                 12, new Thickness(12, 5, 12, 5), 8);
+            pinCourseStickyBtn.Margin = new Thickness(0, 0, 8, 6);
             pinCourseStickyBtn.Click += delegate { _controller.OpenOrFocusTimetableStickyNote(); };
 
+            misBtnRow.Children.Add(openTabBtn);
+            misBtnRow.Children.Add(addCourseSettingsBtn);
             misBtnRow.Children.Add(openMisDlgBtn);
             misBtnRow.Children.Add(pinCourseStickyBtn);
             misOptStack.Children.Add(misBtnRow);
@@ -2237,7 +2253,7 @@ namespace DesktopMemo
                     int cCount = tt != null && tt.Courses != null ? tt.Courses.Count : 0;
                     _misSummaryText.Text = cCount > 0
                         ? string.Format("当前第 {0} 周 · 已导入 {1} 门课程", curW >= 1 ? curW : 1, cCount)
-                        : "尚未导入课表，点击下方按钮打开 MIS 登录并同步。";
+                        : "尚未添加课程，可在「课程表」中手动加课，或通过 MIS / 截图导入。";
                 }
 
                 if (_voiceEnabledBox != null) _voiceEnabledBox.IsChecked = cfg.VoiceMemoEnabled;
