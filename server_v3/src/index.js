@@ -140,7 +140,7 @@ function tryServeStatic(req, res, ctx, pathname) {
   res.writeHead(200, {
     'Content-Type': mime,
     'Content-Length': String(stat.size),
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+    'Cache-Control': (ext === '.html' || ext === '.css' || ext === '.js') ? 'no-cache' : 'public, max-age=300',
   });
   if (req.method === 'HEAD') {
     res.end();

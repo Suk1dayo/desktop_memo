@@ -679,13 +679,21 @@ async function runTests() {
       if (fs.existsSync(fpath)) {
         const text = fs.readFileSync(fpath, 'utf8');
         assert.ok(!emojiRe.test(text), `Web asset ${fname} must not contain emojis`);
+        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'app.js') {
+          const svgs = text.match(/<svg\b[^>]*>/g) || [];
+          for (const tag of svgs) {
+            assert.ok(/\bwidth=/.test(tag) && /\bheight=/.test(tag), `SVG in ${fname} must declare intrinsic width and height: ${tag}`);
+          }
+        }
       }
     }
 
     const wsCssRes = await fetch(`${baseUrl}/workspace.css`);
     assert.equal(wsCssRes.status, 200);
+    assert.equal(wsCssRes.headers.get('cache-control'), 'no-cache', 'workspace.css must disable stale HTTP caching');
     const wsJsRes = await fetch(`${baseUrl}/workspace.js`);
     assert.equal(wsJsRes.status, 200);
+    assert.equal(wsJsRes.headers.get('cache-control'), 'no-cache', 'workspace.js must disable stale HTTP caching');
     const wsJsText = await wsJsRes.text();
     assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
     assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');
