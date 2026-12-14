@@ -1,6 +1,8 @@
 (function () {
   'use strict';
 
+  const AI_FAB_STORAGE_KEY = 'dm_ai_fab_visible';
+
   const DEFAULT_SECTION_TIMES = [
     [1, '08:00', '08:45'],
     [2, '08:55', '09:40'],
@@ -89,6 +91,10 @@
     extractImageBase64: '',
     extractMimeType: 'image/jpeg',
     extractCandidates: [],
+    quickAiImageBase64: '',
+    quickAiMimeType: 'image/jpeg',
+    quickAiCandidates: [],
+    noteDayOffsets: {},
     undoSnapshot: null,
     undoTimer: null,
     syncing: false,
@@ -713,6 +719,16 @@
     });
   }
 
+  function computeWeekForDate(timetable, targetDate) {
+    if (!timetable || !timetable.SemesterStartMondayIso) return 1;
+    const start = new Date(`${timetable.SemesterStartMondayIso}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return 1;
+    const dayStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const diffDays = Math.floor((dayStart - start) / 86400000);
+    const week = Math.floor(diffDays / 7) + 1;
+    return Math.max(1, Math.min(timetable.TotalWeeks || 20, week));
+  }
+
   function renderNotes() {
     const grid = $('wsNotesGrid');
     grid.textContent = '';
@@ -720,7 +736,7 @@
     if (notes.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'ws-empty';
-      empty.textContent = '暂无云端便签，点击右上角「+ 新建便签」开始记录。';
+      empty.textContent = '暂无云端便签';
       grid.appendChild(empty);
       return;
     }
@@ -732,8 +748,10 @@
       q2: 'Q2 重要不紧急',
       q3: 'Q3 紧急不重要',
       q4: 'Q4 不重要不紧急',
-      custom: '纯文本',
+      custom: '独立便签',
     };
+
+    const editSvgMarkup = '<svg class="dm-ico dm-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>';
 
     notes.forEach((note) => {
       const card = document.createElement('article');
@@ -741,27 +759,194 @@
 
       const head = document.createElement('div');
       head.className = 'ws-note-card-head';
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'ws-note-title-row';
       const title = document.createElement('strong');
-      title.textContent = note.Title || '未命名便签';
+      title.textContent = note.Title || '桌面便签';
+      const modeTag = document.createElement('span');
+      modeTag.className = 'ws-tag';
+      modeTag.textContent = filterLabels[note.FilterMode] || '独立便签';
+      titleRow.appendChild(title);
+      titleRow.appendChild(modeTag);
+
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
-      editBtn.className = 'btn btn-secondary btn-xs';
-      editBtn.textContent = '编辑';
+      editBtn.className = 'btn btn-ghost btn-xs ws-icon-btn';
+      editBtn.setAttribute('aria-label', `编辑便签 ${note.Title || ''}`);
+      editBtn.innerHTML = editSvgMarkup;
       editBtn.addEventListener('click', () => openNoteDialog(note));
-      head.appendChild(title);
+      head.appendChild(titleRow);
       head.appendChild(editBtn);
-
-      const tag = document.createElement('span');
-      tag.className = 'ws-tag';
-      tag.textContent = `模式：${filterLabels[note.FilterMode] || note.FilterMode || 'all'} · 主题：${note.Theme || 'cream'}`;
-
-      const body = document.createElement('div');
-      body.className = 'ws-note-content';
-      body.textContent = note.Content || '（暂无纯文本随手记）';
-
       card.appendChild(head);
-      card.appendChild(tag);
-      card.appendChild(body);
+
+      const cleanContent = String(note.Content || '').trim();
+      if (cleanContent) {
+        const body = document.createElement('div');
+        body.className = 'ws-note-content';
+        body.textContent = note.Content;
+        card.appendChild(body);
+      }
+
+      if (note.FilterMode === 'timetable') {
+        const dayOffset = state.noteDayOffsets[note.Id] === 1 ? 1 : 0;
+        const targetDate = new Date();
+        targetDate.setDate(targetDate.getDate() + dayOffset);
+        const tt = state.data?.Timetable || {};
+        const weekNum = computeWeekForDate(tt, targetDate);
+        const jsDow = targetDate.getDay();
+        const isoDow = jsDow === 0 ? 7 : jsDow;
+        const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+        const mmdd = `${String(targetDate.getMonth() + 1).padStart(2, '0')}/${String(targetDate.getDate()).padStart(2, '0')}`;
+
+        const ttBar = document.createElement('div');
+        ttBar.className = 'ws-note-tt-bar';
+        const ttLabel = document.createElement('span');
+        ttLabel.textContent = `第${weekNum}周 · ${dayNames[isoDow - 1]} (${mmdd})`;
+        const sw = document.createElement('div');
+        sw.className = 'ws-note-tt-switch';
+
+        ['今', '明'].forEach((lbl, offsetVal) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-xs ' + (dayOffset === offsetVal ? 'btn-primary' : 'btn-secondary');
+          b.textContent = lbl;
+          b.addEventListener('click', () => {
+            state.noteDayOffsets[note.Id] = offsetVal;
+            renderNotes();
+          });
+          sw.appendChild(b);
+        });
+        ttBar.appendChild(ttLabel);
+        ttBar.appendChild(sw);
+        card.appendChild(ttBar);
+
+        const secMap = new Map();
+        (tt.SectionTimes || []).forEach((s) => secMap.set(Number(s.Section), s));
+        const courses = (tt.Courses || [])
+          .filter((c) => Number(c.DayOfWeek) === isoDow && courseOccursInWeek(c, weekNum))
+          .sort((a, b) => Number(a.StartSection || 0) - Number(b.StartSection || 0));
+
+        const list = document.createElement('div');
+        list.className = 'ws-note-list';
+        if ((tt.Courses || []).length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'ws-muted-sm';
+          empty.textContent = '暂无排课';
+          list.appendChild(empty);
+        } else if (courses.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'ws-muted-sm';
+          empty.textContent = dayOffset === 0 ? '今日无课' : '明日无课';
+          list.appendChild(empty);
+        } else {
+          courses.forEach((c) => {
+            const row = document.createElement('div');
+            row.className = 'ws-note-course-row';
+            const stripe = document.createElement('span');
+            stripe.className = 'ws-note-course-stripe';
+            stripe.style.backgroundColor = c.ColorHex || '#C96442';
+            const cBody = document.createElement('div');
+            cBody.className = 'ws-note-course-body';
+            const cName = document.createElement('strong');
+            cName.textContent = c.Name || '未命名课程';
+            const sSlot = secMap.get(Number(c.StartSection || 1));
+            const eSlot = secMap.get(Number(c.EndSection || c.StartSection || 1));
+            const timeText = sSlot && eSlot && sSlot.StartTime && eSlot.EndTime
+              ? `${sSlot.StartTime}-${eSlot.EndTime}`
+              : `第${c.StartSection}-${c.EndSection}节`;
+            const cMeta = document.createElement('small');
+            cMeta.textContent = c.Location ? `${timeText} · ${c.Location}` : timeText;
+            cBody.appendChild(cName);
+            cBody.appendChild(cMeta);
+            row.appendChild(stripe);
+            row.appendChild(cBody);
+            list.appendChild(row);
+          });
+        }
+        card.appendChild(list);
+      } else {
+        const allTasks = state.data?.Tasks || [];
+        let filtered = [];
+        if (note.FilterMode === 'all') {
+          filtered = allTasks.filter((t) => !t.Completed);
+        } else if (/^q[1-4]$/.test(note.FilterMode || '')) {
+          const qn = Number(note.FilterMode.slice(1));
+          filtered = allTasks.filter((t) => !t.Completed && Number(t.Quadrant) === qn);
+        } else {
+          filtered = allTasks.filter((t) => t.NoteId === note.Id);
+        }
+
+        const list = document.createElement('div');
+        list.className = 'ws-note-list';
+        if (filtered.length === 0 && !cleanContent) {
+          const empty = document.createElement('div');
+          empty.className = 'ws-muted-sm';
+          empty.textContent = '暂无事项';
+          list.appendChild(empty);
+        } else {
+          filtered.slice(0, 12).forEach((task) => {
+            const row = document.createElement('div');
+            row.className = 'ws-note-task-row' + (task.Completed ? ' is-done' : '');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.className = 'ws-task-check';
+            cb.checked = Boolean(task.Completed);
+            cb.setAttribute('aria-label', `标记完成 ${task.Title}`);
+            cb.addEventListener('change', async () => {
+              task.Completed = cb.checked;
+              task.CompletedAtIso = cb.checked ? nowIsoLocal() : '';
+              await pushMergeToCloud(cb.checked ? '已标记完成' : '已恢复待办');
+            });
+            const lbl = document.createElement('span');
+            lbl.textContent = task.Title || '(无标题)';
+            row.appendChild(cb);
+            row.appendChild(lbl);
+            list.appendChild(row);
+          });
+        }
+        card.appendChild(list);
+
+        const qaForm = document.createElement('form');
+        qaForm.className = 'ws-note-quick-add';
+        const qaInput = document.createElement('input');
+        qaInput.type = 'text';
+        qaInput.maxLength = 120;
+        qaInput.placeholder = '快速添加待办…';
+        qaInput.setAttribute('aria-label', '便签内快速添加待办');
+        const qaBtn = document.createElement('button');
+        qaBtn.type = 'submit';
+        qaBtn.className = 'btn btn-secondary btn-xs';
+        qaBtn.textContent = '添加';
+        qaForm.appendChild(qaInput);
+        qaForm.appendChild(qaBtn);
+        qaForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const titleText = qaInput.value.trim();
+          if (!titleText || !state.data) return;
+          const qVal = /^q[1-4]$/.test(note.FilterMode || '') ? Number(note.FilterMode.slice(1)) : 0;
+          state.data.Tasks.unshift({
+            Id: uuid(),
+            Title: titleText,
+            Notes: '',
+            DeadlineIso: '',
+            RemindAtIso: '',
+            Reminded: false,
+            Quadrant: qVal,
+            AiScore: 0,
+            AiReason: '',
+            Completed: false,
+            CompletedAtIso: '',
+            CreatedAtIso: nowIsoLocal(),
+            NoteId: note.FilterMode === 'custom' ? note.Id : '',
+            AttachmentFiles: [],
+          });
+          qaInput.value = '';
+          await pushMergeToCloud('已添加待办');
+        });
+        card.appendChild(qaForm);
+      }
+
       grid.appendChild(card);
     });
   }
@@ -775,7 +960,6 @@
     }
     if ($('wsAccDisplayName')) $('wsAccDisplayName').textContent = displayName;
     if ($('wsAccEmail')) $('wsAccEmail').textContent = u.email || '';
-    if ($('wsAccSyncVer')) $('wsAccSyncVer').textContent = `v${state.syncVersion || 0}`;
 
     const tasks = state.data?.Tasks || [];
     const activeTasks = tasks.filter((t) => !t.Completed).length;
@@ -883,7 +1067,9 @@
     $('noteEditId').value = note ? note.Id : '';
     $('noteTitleInput').value = note ? note.Title || '' : '桌面便签';
     $('noteFilterInput').value = note?.FilterMode || 'all';
-    $('noteThemeInput').value = note?.Theme || 'cream';
+    if ($('noteShowScratchInput')) {
+      $('noteShowScratchInput').checked = note ? note.ShowScratchpad !== false : true;
+    }
     $('noteContentInput').value = note ? note.Content || '' : '';
     $('noteDeleteBtn').classList.toggle('hidden', !note);
     $('noteDialog').showModal();
@@ -1064,7 +1250,7 @@
         return;
       }
       if (resp.status === 'scanned') {
-        if (statusEl) statusEl.textContent = '✓ 已扫码，请在手机微信上点击确认';
+        if (statusEl) statusEl.textContent = '已扫码，请在手机微信上点击确认';
         scheduleWsWxPoll(1500);
         return;
       }
@@ -1396,8 +1582,9 @@
         return;
       }
       const btn = $('wsAiSortBtn');
+      const lbl = btn.querySelector('.ws-btn-lbl');
       btn.disabled = true;
-      btn.textContent = '排序中…';
+      if (lbl) lbl.textContent = '排序中…';
       try {
         const active = state.data.Tasks.filter((t) => !t.Completed);
         const resp = await apiJson('/api/ai/sort', {
@@ -1418,7 +1605,7 @@
         showToast(e.message, 'err');
       } finally {
         btn.disabled = false;
-        btn.textContent = '✨ AI 排序';
+        if (lbl) lbl.textContent = 'AI 排序';
       }
     });
 
@@ -1568,7 +1755,7 @@
       const payload = {
         Title: $('noteTitleInput').value.trim() || '桌面便签',
         FilterMode: $('noteFilterInput').value || 'all',
-        Theme: $('noteThemeInput').value || 'cream',
+        ShowScratchpad: $('noteShowScratchInput') ? $('noteShowScratchInput').checked : true,
         Content: $('noteContentInput').value,
       };
       if (id) {
@@ -1578,7 +1765,7 @@
         state.data.StickyNotes.push({
           Id: uuid(),
           ...payload,
-          ShowScratchpad: true,
+          Theme: 'claude_warm',
           Opacity: 0.96,
           GlassTransparency: 0.12,
           FontSize: 14,
@@ -1700,6 +1887,17 @@
             } catch (e) {
               showToast(e.message, 'err');
             }
+          } else if ($('wsQuickAiDialog') && $('wsQuickAiDialog').open) {
+            try {
+              const dataUrl = await compressImageToDataUrl(file);
+              state.quickAiImageBase64 = dataUrl;
+              $('wsQuickAiPreview').src = dataUrl;
+              $('wsQuickAiPreviewWrap').classList.remove('hidden');
+              $('wsQuickAiClearImg').classList.remove('hidden');
+              $('wsQuickAiImgMeta').textContent = '已粘贴剪贴板截图';
+            } catch (e) {
+              showToast(e.message, 'err');
+            }
           } else if (state.activeTab === 'extract') {
             try {
               const dataUrl = await compressImageToDataUrl(file);
@@ -1729,8 +1927,9 @@
         return;
       }
       const btn = $('aiRunExtractBtn');
+      const lbl = btn.querySelector('.ws-btn-lbl');
       btn.disabled = true;
-      btn.textContent = '正在分析识别…';
+      if (lbl) lbl.textContent = '正在分析识别…';
       try {
         const resp = await apiJson('/api/ai/extract', {
           method: 'POST',
@@ -1748,9 +1947,191 @@
         showToast(e.message, 'err');
       } finally {
         btn.disabled = false;
-        btn.textContent = '✨ 开始识别与提取';
+        if (lbl) lbl.textContent = '开始识别与提取';
       }
     });
+
+    /* 实时浮空 AI 按钮与快捷识图弹窗 */
+    const syncAiFabVisibility = (visible) => {
+      try {
+        localStorage.setItem(AI_FAB_STORAGE_KEY, visible ? '1' : '0');
+      } catch {}
+      if ($('wsAiFabWrap')) $('wsAiFabWrap').classList.toggle('hidden', !visible);
+      if ($('wsAccAiFabToggle')) $('wsAccAiFabToggle').checked = Boolean(visible);
+    };
+
+    let initFabVisible = true;
+    try {
+      initFabVisible = localStorage.getItem(AI_FAB_STORAGE_KEY) !== '0';
+    } catch {}
+    syncAiFabVisibility(initFabVisible);
+
+    if ($('wsAccAiFabToggle')) {
+      $('wsAccAiFabToggle').addEventListener('change', () => {
+        syncAiFabVisibility($('wsAccAiFabToggle').checked);
+      });
+    }
+    if ($('wsAiFabHideBtn')) {
+      $('wsAiFabHideBtn').addEventListener('click', () => {
+        syncAiFabVisibility(false);
+        showToast('已隐藏浮空 AI 按钮，可在「个人中心」重新开启', 'ok');
+      });
+    }
+    if ($('wsAiFabBtn')) {
+      $('wsAiFabBtn').addEventListener('click', () => {
+        $('wsQuickAiDialog')?.showModal();
+      });
+    }
+    if ($('wsQuickAiFile')) {
+      $('wsQuickAiFile').addEventListener('change', async (ev) => {
+        const file = ev.target.files?.[0];
+        ev.target.value = '';
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageToDataUrl(file);
+          state.quickAiImageBase64 = dataUrl;
+          $('wsQuickAiPreview').src = dataUrl;
+          $('wsQuickAiPreviewWrap').classList.remove('hidden');
+          $('wsQuickAiClearImg').classList.remove('hidden');
+          $('wsQuickAiImgMeta').textContent = file.name;
+        } catch (e) {
+          showToast(e.message, 'err');
+        }
+      });
+    }
+    if ($('wsQuickAiClearImg')) {
+      $('wsQuickAiClearImg').addEventListener('click', () => {
+        state.quickAiImageBase64 = '';
+        $('wsQuickAiPreview').removeAttribute('src');
+        $('wsQuickAiPreviewWrap').classList.add('hidden');
+        $('wsQuickAiClearImg').classList.add('hidden');
+        $('wsQuickAiImgMeta').textContent = '';
+      });
+    }
+    const renderQuickAiCandidates = () => {
+      const wrap = $('wsQuickAiCandidates');
+      if (!wrap) return;
+      wrap.textContent = '';
+      const items = state.quickAiCandidates || [];
+      if ($('wsQuickAiImportAll')) $('wsQuickAiImportAll').classList.toggle('hidden', items.length === 0);
+      items.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.className = 'ws-task-card';
+        const body = document.createElement('div');
+        body.className = 'ws-task-body';
+        const t = document.createElement('div');
+        t.className = 'ws-task-title';
+        t.textContent = item.title;
+        body.appendChild(t);
+        if (item.deadlineIso) {
+          const meta = document.createElement('div');
+          meta.className = 'ws-task-meta';
+          const dEl = document.createElement('span');
+          dEl.className = 'ws-tag soon';
+          dEl.textContent = `Q${item.quadrant || 2} · ${item.deadlineIso}`;
+          meta.appendChild(dEl);
+          body.appendChild(meta);
+        }
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'btn btn-secondary btn-xs';
+        addBtn.textContent = '加入';
+        addBtn.addEventListener('click', async () => {
+          state.data.Tasks.unshift({
+            Id: uuid(),
+            Title: item.title,
+            Notes: item.notes || '',
+            DeadlineIso: item.deadlineIso || '',
+            RemindAtIso: '',
+            Reminded: false,
+            Quadrant: item.quadrant || 2,
+            AiScore: 75,
+            AiReason: item.aiReason || 'AI 提取',
+            Completed: false,
+            CompletedAtIso: '',
+            CreatedAtIso: nowIsoLocal(),
+            NoteId: '',
+            AttachmentFiles: [],
+          });
+          state.quickAiCandidates.splice(idx, 1);
+          renderQuickAiCandidates();
+          await pushMergeToCloud('已加入日程');
+        });
+        card.appendChild(body);
+        card.appendChild(addBtn);
+        wrap.appendChild(card);
+      });
+    };
+    if ($('wsQuickAiRunBtn')) {
+      $('wsQuickAiRunBtn').addEventListener('click', async () => {
+        if (!state.hasApiKey) {
+          showToast('请先配置云端 AI API Key', 'err');
+          await closeTopLayer($('wsQuickAiDialog'));
+          openAiConfigDialog();
+          return;
+        }
+        const text = $('wsQuickAiText').value.trim();
+        if (!text && !state.quickAiImageBase64) {
+          showToast('请输入文字或粘贴截图', 'err');
+          return;
+        }
+        const btn = $('wsQuickAiRunBtn');
+        const lbl = btn.querySelector('.ws-btn-lbl');
+        btn.disabled = true;
+        if (lbl) lbl.textContent = '识别中…';
+        try {
+          const resp = await apiJson('/api/ai/extract', {
+            method: 'POST',
+            body: JSON.stringify({
+              text,
+              imageBase64: state.quickAiImageBase64 || undefined,
+              mimeType: state.quickAiMimeType,
+              nowIso: new Date().toISOString(),
+            }),
+          });
+          const replyEl = $('wsQuickAiReply');
+          if (replyEl) {
+            replyEl.textContent = resp.reply || '解析完成';
+            replyEl.classList.remove('hidden');
+          }
+          state.quickAiCandidates = Array.isArray(resp.tasks) ? resp.tasks : [];
+          renderQuickAiCandidates();
+        } catch (e) {
+          showToast(e.message, 'err');
+        } finally {
+          btn.disabled = false;
+          if (lbl) lbl.textContent = '开始识别';
+        }
+      });
+    }
+    if ($('wsQuickAiImportAll')) {
+      $('wsQuickAiImportAll').addEventListener('click', async () => {
+        if (!state.quickAiCandidates.length) return;
+        state.quickAiCandidates.forEach((item) => {
+          state.data.Tasks.unshift({
+            Id: uuid(),
+            Title: item.title,
+            Notes: item.notes || '',
+            DeadlineIso: item.deadlineIso || '',
+            RemindAtIso: '',
+            Reminded: false,
+            Quadrant: item.quadrant || 2,
+            AiScore: 75,
+            AiReason: item.aiReason || 'AI 提取',
+            Completed: false,
+            CompletedAtIso: '',
+            CreatedAtIso: nowIsoLocal(),
+            NoteId: '',
+            AttachmentFiles: [],
+          });
+        });
+        const count = state.quickAiCandidates.length;
+        state.quickAiCandidates = [];
+        renderQuickAiCandidates();
+        await closeTopLayer($('wsQuickAiDialog'));
+        await pushMergeToCloud(`已导入 ${count} 条识别日程`);
+      });
+    }
 
     $('aiImportAllBtn').addEventListener('click', async () => {
       if (!state.extractCandidates.length) return;

@@ -89,9 +89,6 @@ struct AuthView: View {
             Text("DesktopMemo")
                 .font(.system(size: 28, weight: .bold, design: .serif))
                 .foregroundStyle(Theme.ink)
-            Text("v3.10 · 云端四象限日程 · 课表 · AI 识图助手")
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryInk)
         }
         .padding(.top, 12)
     }

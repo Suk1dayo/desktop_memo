@@ -586,14 +586,13 @@ namespace DesktopMemo
                 if (shouldShow)
                 {
                     bool wasVisible = win.IsVisible;
-                    if (!wasVisible) win.Show();
-                    if (!wasVisible) win.ApplyPinModeNow();
+                    if (!wasVisible) win.AnimateShow();
                     else win.EnsurePinModeApplied();
                     win.ApplyThemeAndContent();
                 }
                 else
                 {
-                    if (win.IsVisible) win.Hide();
+                    if (win.IsVisible) win.AnimateHide();
                 }
             }
         }
@@ -746,7 +745,7 @@ namespace DesktopMemo
             if (_stickyWindows.TryGetValue(noteId, out win))
             {
                 _stickyWindows.Remove(noteId);
-                try { win.Close(); } catch { }
+                try { win.AnimateClose(); } catch { }
             }
             SaveDataMarkSelf();
             RefreshAllViews();

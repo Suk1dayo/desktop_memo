@@ -42,10 +42,15 @@
 
       <div class="header-right">
         <nav class="site-nav" aria-label="主导航">
-          <a href="#features">核心特性</a>
-          <a href="/app">在线工作台</a>
-          <a href="/download">客户端下载</a>
-          <a href="#cloud" id="navCloudLink" class="auth-only hidden">云端配置</a>
+          <button type="button" class="dm-nav-menu-btn" popovertarget="siteMobileNav" popovertargetaction="toggle" aria-controls="siteMobileNav" aria-label="展开导航菜单">
+            <svg class="dm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <ul id="siteMobileNav" class="dm-mobile-nav-list">
+            <li><a href="#features">核心特性</a></li>
+            <li><a href="/app">在线工作台</a></li>
+            <li><a href="/download">客户端下载</a></li>
+            <li id="navCloudLink" class="auth-only hidden"><a href="#cloud">云端配置</a></li>
+          </ul>
         </nav>
         <div class="header-actions" id="headerAuthArea">
           <button type="button" class="dm-theme-orb" data-theme-toggle aria-label="切换明暗主题"></button>
@@ -237,15 +242,7 @@
           </form>
 
           <div class="card cloud-security-card">
-            <h3>外观主题与账号安全</h3>
-            <div class="field">
-              <span class="field-label-text">界面色彩主题</span>
-              <div class="theme-segmented" role="radiogroup" aria-label="界面色彩主题">
-                <button type="button" role="radio" class="theme-pill" data-theme-option="light dark" aria-checked="true">跟随系统</button>
-                <button type="button" role="radio" class="theme-pill" data-theme-option="light" aria-checked="false">浅色</button>
-                <button type="button" role="radio" class="theme-pill" data-theme-option="dark" aria-checked="false">深色</button>
-              </div>
-            </div>
+            <h3>账号安全与微信绑定</h3>
 
             <div class="sub-form hidden" id="wxBindingCard">
               <h4>微信扫码绑定</h4>
@@ -311,11 +308,6 @@
         </div>
         <div class="footer-meta-row">
           <span id="copyrightText">© 2026 DesktopMemo</span>
-          <div class="theme-segmented compact" role="radiogroup" aria-label="界面主题偏好">
-            <button type="button" role="radio" class="theme-pill" data-theme-option="light dark" aria-checked="true">跟随系统</button>
-            <button type="button" role="radio" class="theme-pill" data-theme-option="light" aria-checked="false">浅色</button>
-            <button type="button" role="radio" class="theme-pill" data-theme-option="dark" aria-checked="false">深色</button>
-          </div>
         </div>
       </div>
     </div>
@@ -368,7 +360,10 @@
           </div>
           <p id="wxQrStatus" class="wx-qr-status" role="status" aria-live="polite">请使用微信扫描上方小程序码登录</p>
           <div class="wx-qr-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="wxQrRefreshBtn">↻ 刷新二维码</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="wxQrRefreshBtn">
+              <svg class="dm-ico dm-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <span>刷新二维码</span>
+            </button>
           </div>
         </div>
 

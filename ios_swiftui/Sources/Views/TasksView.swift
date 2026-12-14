@@ -79,8 +79,6 @@ struct TasksView: View {
                 if filteredTasks.isEmpty {
                     ContentUnavailableView {
                         Label(searchText.isEmpty ? "暂无日程任务" : "没有匹配的任务", systemImage: "checklist")
-                    } description: {
-                        Text(searchText.isEmpty ? "点击右上角 + 新建日程，或使用 AI 识图一键提取通知" : "尝试更换搜索关键词或切换筛选分组")
                     } actions: {
                         if searchText.isEmpty {
                             Button("新建日程") { showingNewTask = true }

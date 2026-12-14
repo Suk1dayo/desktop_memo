@@ -101,5 +101,7 @@ struct MainTabView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 64)
         .allowsHitTesting(store.undoPayload != nil)
+        .animation(.spring(response: 0.34, dampingFraction: 0.72), value: store.toastMessage?.id)
+        .animation(.spring(response: 0.34, dampingFraction: 0.72), value: store.undoPayload?.label)
     }
 }

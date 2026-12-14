@@ -897,7 +897,7 @@ namespace DesktopMemo
                     CloudUserEmail = "user@example.com",
                     CloudUserNickname = "Tester",
                     CloudSyncEnabled = false,
-                    CloudSyncVersion = 5,
+                    CloudSyncVersion = 5L,
                     AutoCheckUpdates = true,
                     SkippedUpdateVersion = "3.11.1",
                     HasCompletedOnboarding = true
@@ -908,7 +908,7 @@ namespace DesktopMemo
                 AssertEqual("user@example.com", loaded.CloudUserEmail, "CloudUserEmail roundtrip");
                 AssertEqual(true, loaded.CloudSyncEnabled, "CloudSyncEnabled stays permanently enabled");
                 AssertEqual(true, loaded.HasCompletedOnboarding, "HasCompletedOnboarding roundtrip");
-                AssertEqual(5, loaded.CloudSyncVersion, "CloudSyncVersion roundtrip");
+                AssertEqual(5L, loaded.CloudSyncVersion, "CloudSyncVersion roundtrip");
                 AssertEqual("3.11.1", loaded.SkippedUpdateVersion, "SkippedUpdateVersion roundtrip");
 
                 var controller = new TrayAndAppController(storage);

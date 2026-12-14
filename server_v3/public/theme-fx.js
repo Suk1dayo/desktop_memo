@@ -224,9 +224,37 @@
     transitionToTheme(nextPref, triggerEl, ev);
   }
 
+  function initResponsiveSiteNav() {
+    const navList = document.getElementById('siteMobileNav');
+    if (!navList || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 760px)');
+    const syncNavPopover = () => {
+      if (mq.matches) {
+        navList.setAttribute('popover', 'auto');
+      } else {
+        try {
+          if (navList.matches(':popover-open') && typeof navList.hidePopover === 'function') {
+            navList.hidePopover();
+          }
+        } catch {}
+        navList.removeAttribute('popover');
+      }
+    };
+    syncNavPopover();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', syncNavPopover);
+    }
+    navList.addEventListener('click', (e) => {
+      if (mq.matches && e.target.closest('a') && typeof navList.hidePopover === 'function') {
+        try { navList.hidePopover(); } catch {}
+      }
+    });
+  }
+
   let initialized = false;
   function initThemeFx() {
     syncUiIndicators(readStoredScheme() || 'light dark');
+    initResponsiveSiteNav();
     if (initialized) return;
     initialized = true;
 

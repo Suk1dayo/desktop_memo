@@ -1226,7 +1226,7 @@ namespace DesktopMemo
         public string CloudUserNickname { get; set; }
         public string CloudAuthToken { get; set; }
         public bool CloudSyncEnabled { get; set; }
-        public int CloudSyncVersion { get; set; }
+        public long CloudSyncVersion { get; set; }
         public string CloudLastSyncIso { get; set; }
         public bool CloudWeChatBound { get; set; }
         public string CloudWeChatNickname { get; set; }

@@ -69,7 +69,7 @@ namespace DesktopMemo
             _sharedFluidOut = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5.2 };
             _sharedFluidOut.Freeze();
 
-            _sharedSpringOut = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.24 };
+            _sharedSpringOut = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.34 };
             _sharedSpringOut.Freeze();
         }
 
@@ -123,15 +123,15 @@ namespace DesktopMemo
 
             elem.PreviewMouseLeftButtonDown += delegate
             {
-                AnimateScale(scale, 0.96, 85, _sharedFluidOut);
+                AnimateScale(scale, 0.94, 80, _sharedFluidOut);
             };
             elem.PreviewMouseLeftButtonUp += delegate
             {
-                AnimateScale(scale, 1.0, 220, _sharedSpringOut);
+                AnimateScale(scale, 1.0, 260, _sharedSpringOut);
             };
             elem.MouseLeave += delegate
             {
-                AnimateScale(scale, 1.0, 170, _sharedFluidOut);
+                AnimateScale(scale, 1.0, 180, _sharedFluidOut);
             };
         }
 
@@ -199,11 +199,11 @@ namespace DesktopMemo
                 return;
             }
 
-            int totalMs = Math.Max(110, durationMs);
+            int totalMs = Math.Max(130, durationMs);
             var dur = new Duration(TimeSpan.FromMilliseconds(totalMs));
 
-            var animX = new DoubleAnimation(targetX, dur) { EasingFunction = _sharedCubicOut };
-            var animSx = new DoubleAnimation(safeScaleX, dur) { EasingFunction = _sharedCubicOut };
+            var animX = new DoubleAnimation(targetX, dur) { EasingFunction = _sharedSpringOut };
+            var animSx = new DoubleAnimation(safeScaleX, dur) { EasingFunction = _sharedSpringOut };
             Timeline.SetDesiredFrameRate(animX, _targetFrameRate);
             Timeline.SetDesiredFrameRate(animSx, _targetFrameRate);
             tt.BeginAnimation(TranslateTransform.XProperty, animX);
@@ -238,27 +238,109 @@ namespace DesktopMemo
             trans.BeginAnimation(TranslateTransform.XProperty, xAnim);
         }
 
+        private static void EnsurePopTransforms(FrameworkElement elem, out ScaleTransform sc, out TranslateTransform tt)
+        {
+            elem.RenderTransformOrigin = new Point(0.5, 0.5);
+            TransformGroup tg = elem.RenderTransform as TransformGroup;
+            if (tg != null && tg.Children.Count == 2 && tg.Children[0] is ScaleTransform && tg.Children[1] is TranslateTransform)
+            {
+                sc = (ScaleTransform)tg.Children[0];
+                tt = (TranslateTransform)tg.Children[1];
+                return;
+            }
+            sc = new ScaleTransform(1.0, 1.0);
+            tt = new TranslateTransform(0.0, 0.0);
+            tg = new TransformGroup();
+            tg.Children.Add(sc);
+            tg.Children.Add(tt);
+            elem.RenderTransform = tg;
+        }
+
+        public static void AnimateOpacity(UIElement elem, double from, double to, int durationMs)
+        {
+            if (elem == null) return;
+            elem.Opacity = from;
+            var opAnim = new DoubleAnimation(from, to, new Duration(TimeSpan.FromMilliseconds(Math.Max(60, durationMs))))
+            {
+                EasingFunction = _sharedFluidOut
+            };
+            Timeline.SetDesiredFrameRate(opAnim, _targetFrameRate);
+            elem.BeginAnimation(UIElement.OpacityProperty, opAnim);
+        }
+
         public static void AnimatePopIn(FrameworkElement elem, int durationMs)
         {
             if (elem == null) return;
-            elem.RenderTransformOrigin = new Point(0.5, 0.5);
-            var scale = new ScaleTransform(0.94, 0.94);
-            elem.RenderTransform = scale;
+            ScaleTransform scale;
+            TranslateTransform trans;
+            EnsurePopTransforms(elem, out scale, out trans);
+            scale.ScaleX = 0.90;
+            scale.ScaleY = 0.90;
+            trans.Y = 10.0;
             elem.Opacity = 0.0;
 
-            var dur = new Duration(TimeSpan.FromMilliseconds(durationMs));
-            var opDur = new Duration(TimeSpan.FromMilliseconds(Math.Max(80, (int)(durationMs * 0.7))));
+            int safeMs = Math.Max(180, durationMs);
+            var dur = new Duration(TimeSpan.FromMilliseconds(safeMs));
+            var opDur = new Duration(TimeSpan.FromMilliseconds(Math.Max(90, (int)(safeMs * 0.62))));
 
             var opAnim = new DoubleAnimation(0.0, 1.0, opDur) { EasingFunction = _sharedFluidOut };
-            var sxAnim = new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = _sharedSpringOut };
-            var syAnim = new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = _sharedSpringOut };
+            var sxAnim = new DoubleAnimation(0.90, 1.0, dur) { EasingFunction = _sharedSpringOut };
+            var syAnim = new DoubleAnimation(0.90, 1.0, dur) { EasingFunction = _sharedSpringOut };
+            var yAnim = new DoubleAnimation(10.0, 0.0, dur) { EasingFunction = _sharedSpringOut };
             Timeline.SetDesiredFrameRate(opAnim, _targetFrameRate);
             Timeline.SetDesiredFrameRate(sxAnim, _targetFrameRate);
             Timeline.SetDesiredFrameRate(syAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(yAnim, _targetFrameRate);
 
             elem.BeginAnimation(UIElement.OpacityProperty, opAnim);
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, sxAnim);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, syAnim);
+            trans.BeginAnimation(TranslateTransform.YProperty, yAnim);
+        }
+
+        public static void AnimatePopOut(FrameworkElement elem, int durationMs, Action onCompleted)
+        {
+            if (elem == null)
+            {
+                if (onCompleted != null) onCompleted();
+                return;
+            }
+            ScaleTransform scale;
+            TranslateTransform trans;
+            EnsurePopTransforms(elem, out scale, out trans);
+
+            int safeMs = Math.Max(110, durationMs);
+            var dur = new Duration(TimeSpan.FromMilliseconds(safeMs));
+
+            var opAnim = new DoubleAnimation(0.0, dur) { EasingFunction = _sharedFluidOut };
+            var sxAnim = new DoubleAnimation(0.90, dur) { EasingFunction = _sharedFluidOut };
+            var syAnim = new DoubleAnimation(0.90, dur) { EasingFunction = _sharedFluidOut };
+            var yAnim = new DoubleAnimation(8.0, dur) { EasingFunction = _sharedFluidOut };
+            Timeline.SetDesiredFrameRate(opAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(sxAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(syAnim, _targetFrameRate);
+            Timeline.SetDesiredFrameRate(yAnim, _targetFrameRate);
+
+            bool fired = false;
+            opAnim.Completed += delegate
+            {
+                if (fired) return;
+                fired = true;
+                elem.BeginAnimation(UIElement.OpacityProperty, null);
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                trans.BeginAnimation(TranslateTransform.YProperty, null);
+                elem.Opacity = 1.0;
+                scale.ScaleX = 1.0;
+                scale.ScaleY = 1.0;
+                trans.Y = 0.0;
+                if (onCompleted != null) onCompleted();
+            };
+
+            elem.BeginAnimation(UIElement.OpacityProperty, opAnim);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, sxAnim);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, syAnim);
+            trans.BeginAnimation(TranslateTransform.YProperty, yAnim);
         }
     }
 }

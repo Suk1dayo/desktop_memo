@@ -199,6 +199,29 @@ function mergeNamedList(serverItems, clientItems, tombstones) {
   return Array.from(map.values());
 }
 
+function canonicalTimetableWithoutVolatile(tt) {
+  const src = tt && typeof tt === 'object' ? tt : {};
+  const copy = { ...src };
+  delete copy.LastSyncIso;
+  return copy;
+}
+
+function stableSyncSignature(data, deletedIds) {
+  const d = data && typeof data === 'object' ? data : {};
+  const del = deletedIds && typeof deletedIds === 'object' ? deletedIds : {};
+  return JSON.stringify({
+    SchemaVersion: Number(d.SchemaVersion || 3),
+    Tasks: Array.isArray(d.Tasks) ? d.Tasks : [],
+    StickyNotes: Array.isArray(d.StickyNotes) ? d.StickyNotes : [],
+    Timetable: canonicalTimetableWithoutVolatile(d.Timetable),
+    Deleted: {
+      Tasks: del.Tasks && typeof del.Tasks === 'object' ? del.Tasks : {},
+      StickyNotes: del.StickyNotes && typeof del.StickyNotes === 'object' ? del.StickyNotes : {},
+      Courses: del.Courses && typeof del.Courses === 'object' ? del.Courses : {},
+    },
+  });
+}
+
 function mergeTimetable(serverTt, clientTt, courseTombstones) {
   const base = createEmptyAppData().Timetable;
   const s = serverTt && typeof serverTt === 'object' ? serverTt : {};
@@ -339,7 +362,20 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
         Timetable: mergeTimetable(serverData.Timetable, clientData.Timetable, mergedDeleted.Courses),
       };
 
-      const nextVersion = (Number(existing.sync_version) || 0) + 1;
+      const changed = stableSyncSignature(serverData, serverDeleted) !== stableSyncSignature(mergedData, mergedDeleted);
+      const curVer = Number(existing.sync_version) || 0;
+      if (!changed) {
+        return {
+          syncVersion: curVer,
+          schemaVersion: mergedData.SchemaVersion,
+          updatedAtIso: existing.updated_at || new Date().toISOString(),
+          noChanges: true,
+          data: serverData,
+          deletedIds: serverDeleted,
+        };
+      }
+
+      const nextVersion = Number.isSafeInteger(curVer) && curVer < Number.MAX_SAFE_INTEGER ? curVer + 1 : 1;
       const nowIso = new Date().toISOString();
       const encoded = encodeSyncPayload(ctx, user.id, mergedData, mergedDeleted);
 
@@ -360,6 +396,7 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
         syncVersion: nextVersion,
         schemaVersion: mergedData.SchemaVersion,
         updatedAtIso: nowIso,
+        noChanges: false,
         data: mergedData,
         deletedIds: mergedDeleted,
       };

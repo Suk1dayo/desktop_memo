@@ -28,7 +28,7 @@ final class AppStore: ObservableObject {
     @Published var serverUrl: String
     @Published var token: String?
     @Published var user: AuthUser?
-    @Published var syncVersion: Int = 0
+    @Published var syncVersion: Int64 = 0
     @Published var data: AppData = AppData()
     @Published var deletedIds: SyncTombstones = SyncTombstones()
     @Published var aiConfig: CloudAiConfig = CloudAiConfig()

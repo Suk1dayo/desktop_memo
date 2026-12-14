@@ -2,7 +2,7 @@ import Foundation
 
 struct CachedSnapshot: Codable {
     var user: AuthUser?
-    var syncVersion: Int
+    var syncVersion: Int64
     var data: AppData
     var deletedIds: SyncTombstones
 }

@@ -24,6 +24,7 @@ namespace DesktopMemo
         private string _appliedPinMode;
         private bool _isImeComposing = false;
         private int _timetableDayOffset = 0;
+        private bool _isClosingAnim = false;
 
         public bool IsImeComposing { get { return _isImeComposing; } }
 
@@ -139,6 +140,48 @@ namespace DesktopMemo
             {
                 UpdatePinAndLockButtons();
             }
+        }
+
+        public void AnimateShow()
+        {
+            _isClosingAnim = false;
+            bool wasVisible = IsVisible;
+            if (!wasVisible) Show();
+            ApplyPinModeNow();
+            if (!wasVisible)
+            {
+                if (_shadowBackdrop != null) SpringAnimationHelper.AnimateOpacity(_shadowBackdrop, 0.0, 1.0, 200);
+                if (_outerCard != null) SpringAnimationHelper.AnimatePopIn(_outerCard, 270);
+            }
+        }
+
+        public void AnimateHide()
+        {
+            if (!IsVisible) return;
+            if (_isClosingAnim) return;
+            _isClosingAnim = true;
+            if (_shadowBackdrop != null) SpringAnimationHelper.AnimateOpacity(_shadowBackdrop, 1.0, 0.0, 140);
+            SpringAnimationHelper.AnimatePopOut(_outerCard, 165, delegate
+            {
+                _isClosingAnim = false;
+                try { Hide(); } catch { }
+            });
+        }
+
+        public void AnimateClose()
+        {
+            if (!IsVisible)
+            {
+                try { Close(); } catch { }
+                return;
+            }
+            if (_isClosingAnim) return;
+            _isClosingAnim = true;
+            if (_shadowBackdrop != null) SpringAnimationHelper.AnimateOpacity(_shadowBackdrop, 1.0, 0.0, 140);
+            SpringAnimationHelper.AnimatePopOut(_outerCard, 165, delegate
+            {
+                try { Close(); } catch { }
+            });
         }
 
         private void OnGeometryChanged(object sender, EventArgs e)
@@ -312,7 +355,7 @@ namespace DesktopMemo
             var scratchGrid = new Grid();
             _scratchpadPlaceholder = new TextBlock
             {
-                Text = "随手记文本区（可在 ⚙ 中随时关闭）...",
+                Text = "随手记...",
                 FontFamily = ThemeService.AppFontFamily,
                 Margin = new Thickness(4, 3, 0, 0),
                 IsHitTestVisible = false,
@@ -629,8 +672,8 @@ namespace DesktopMemo
                     Child = new TextBlock
                     {
                         Text = tt == null || tt.Courses.Count == 0
-                            ? "尚未导入课表，请在设置中接入 MIS 课程表。"
-                            : (_timetableDayOffset == 0 ? "今天没有排课 🎉" : "明天没有排课 🎉"),
+                            ? "暂无排课"
+                            : (_timetableDayOffset == 0 ? "今日无课" : "明日无课"),
                         FontFamily = ThemeService.AppFontFamily,
                         FontSize = scale.SmallFontSize + 0.5,
                         Foreground = pal.TextSecondary

@@ -27,9 +27,15 @@
 
       <div class="header-right">
         <nav class="site-nav" aria-label="主导航">
-          <a href="/#features">核心特性</a>
-          <a href="/download" aria-current="page">客户端下载</a>
-          <a href="/#cloud" id="navCloudLink" class="auth-only hidden">云端配置</a>
+          <button type="button" class="dm-nav-menu-btn" popovertarget="siteMobileNav" popovertargetaction="toggle" aria-controls="siteMobileNav" aria-label="展开导航菜单">
+            <svg class="dm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <ul id="siteMobileNav" class="dm-mobile-nav-list">
+            <li><a href="/?home=1#features">核心特性</a></li>
+            <li><a href="/app">在线工作台</a></li>
+            <li><a href="/download" aria-current="page">客户端下载</a></li>
+            <li id="navCloudLink" class="auth-only hidden"><a href="/?home=1#cloud">云端配置</a></li>
+          </ul>
         </nav>
         <div class="header-actions" id="headerAuthArea">
           <button type="button" class="dm-theme-orb" data-theme-toggle aria-label="切换明暗主题"></button>
@@ -81,7 +87,8 @@
           <p class="muted-note">单文件绿色免安装版与全部历史发行版请前往 GitHub Releases。</p>
         </div>
         <a id="githubReleasesLink" class="btn btn-secondary" href="https://github.com/Suk1dayo/desktop_memo/releases" target="_blank" rel="noopener noreferrer">
-          前往 GitHub Releases ↗
+          <span>前往 GitHub Releases</span>
+          <svg class="dm-ico dm-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
         </a>
       </article>
     </section>
@@ -113,11 +120,6 @@
         </div>
         <div class="footer-meta-row">
           <span id="copyrightText">© 2026 DesktopMemo</span>
-          <div class="theme-segmented compact" role="radiogroup" aria-label="界面主题偏好">
-            <button type="button" role="radio" class="theme-pill" data-theme-option="light dark" aria-checked="true">跟随系统</button>
-            <button type="button" role="radio" class="theme-pill" data-theme-option="light" aria-checked="false">浅色</button>
-            <button type="button" role="radio" class="theme-pill" data-theme-option="dark" aria-checked="false">深色</button>
-          </div>
         </div>
       </div>
     </div>

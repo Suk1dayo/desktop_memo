@@ -51,7 +51,7 @@ namespace DesktopMemo
     {
         public bool Success { get; set; }
         public string ErrorMessage { get; set; }
-        public int SyncVersion { get; set; }
+        public long SyncVersion { get; set; }
         public string UpdatedAtIso { get; set; }
         public AppData Data { get; set; }
     }
@@ -423,7 +423,7 @@ namespace DesktopMemo
             string serverUrl,
             string token,
             AppData localData,
-            int baseSyncVersion,
+            long baseSyncVersion,
             Dictionary<string, object> deletedIds)
         {
             var res = new CloudMergeResult();
@@ -456,7 +456,7 @@ namespace DesktopMemo
                             return res;
                         }
                         res.Success = true;
-                        res.SyncVersion = GetInt(dict, "syncVersion", baseSyncVersion + 1);
+                        res.SyncVersion = GetLong(dict, "syncVersion", baseSyncVersion + 1);
                         res.UpdatedAtIso = GetString(dict, "updatedAtIso", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                         if (dict != null && dict.ContainsKey("data") && dict["data"] != null)
                         {

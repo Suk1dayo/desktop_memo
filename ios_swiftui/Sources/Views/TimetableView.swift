@@ -31,8 +31,6 @@ struct TimetableView: View {
                 if dayCourses.isEmpty {
                     ContentUnavailableView {
                         Label("本日暂无课程", systemImage: "calendar")
-                    } description: {
-                        Text("第 \(selectedWeek) 周 \(DateHelper.weekdayName(selectedDay)) 没有排课，可点击右上角 + 添加课程")
                     } actions: {
                         Button("添加课程") { showingNewCourse = true }
                             .buttonStyle(.borderedProminent)

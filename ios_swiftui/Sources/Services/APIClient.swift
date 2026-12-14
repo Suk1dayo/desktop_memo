@@ -52,7 +52,7 @@ struct MeResponse: Codable {
 }
 
 struct SyncStateResponse: Codable {
-    let syncVersion: Int
+    let syncVersion: Int64
     let updatedAtIso: String?
     let data: AppData
     let deletedIds: SyncTombstones?
@@ -111,7 +111,7 @@ private struct DeleteAccountRequestBody: Encodable {
 }
 
 private struct SyncMergeRequestBody: Encodable {
-    let baseSyncVersion: Int
+    let baseSyncVersion: Int64
     let data: AppData
     let deletedIds: SyncTombstones
 }
@@ -335,7 +335,7 @@ enum APIClient {
     static func pushSyncMerge(
         baseUrl: String,
         token: String,
-        baseSyncVersion: Int,
+        baseSyncVersion: Int64,
         data: AppData,
         deletedIds: SyncTombstones
     ) async throws -> SyncStateResponse {

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -42,6 +43,9 @@ namespace DesktopMemo
         private Button _unbindWeChatBtn;
         private TextBlock _statusText;
 
+        private Border _outerCard;
+        private Border _shadowBackdrop;
+        private bool _isClosingAnim = false;
         private DispatcherTimer _wxPollTimer;
         private string _wxTicket = "";
         private string _wxPurpose = "login";
@@ -56,16 +60,19 @@ namespace DesktopMemo
             AppConfig cfg = _controller.Config;
             _pal = ThemeService.GetPalette(cfg.PanelTheme, Math.Max(0.96, cfg.PanelOpacity));
 
-            Title = "云端账号与同步 · DesktopMemo " + AppMeta.VersionTag;
-            Width = 470;
+            Title = "云端账号与同步";
+            Width = 480;
+            double workH = SystemParameters.WorkArea.Height > 0 ? SystemParameters.WorkArea.Height : 720;
             SizeToContent = SizeToContent.Height;
-            MinHeight = 350;
-            MaxHeight = 620;
+            MinHeight = 320;
+            MaxHeight = Math.Min(640, Math.Max(420, workH - 60));
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
 
-            Background = _pal.CardBg;
             Foreground = _pal.TextPrimary;
             FontFamily = ThemeService.AppFontFamily;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
@@ -74,7 +81,7 @@ namespace DesktopMemo
             {
                 if (e.Key == Key.Escape)
                 {
-                    Close();
+                    CloseWithAnim();
                     e.Handled = true;
                 }
             };
@@ -98,39 +105,80 @@ namespace DesktopMemo
             CheckWeChatAvailabilityAsync();
         }
 
+        private void CloseWithAnim()
+        {
+            if (_isClosingAnim) return;
+            StopWeChatPoll();
+            if (IsVisible && _outerCard != null)
+            {
+                _isClosingAnim = true;
+                if (_shadowBackdrop != null) SpringAnimationHelper.AnimateOpacity(_shadowBackdrop, 1.0, 0.0, 140);
+                SpringAnimationHelper.AnimatePopOut(_outerCard, 150, delegate { try { Close(); } catch { } });
+            }
+            else
+            {
+                Close();
+            }
+        }
+
         private void BuildUi()
         {
-            var root = new DockPanel { Margin = new Thickness(22, 18, 22, 18) };
+            var hostGrid = new Grid { Margin = new Thickness(12) };
 
-            var header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 14) };
+            var shadow = new DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 22,
+                ShadowDepth = 4,
+                Opacity = _pal.IsDark ? 0.42 : 0.16
+            };
+            shadow.Freeze();
+
+            _shadowBackdrop = new Border
+            {
+                Background = _pal.CardBg,
+                CornerRadius = new CornerRadius(16),
+                CacheMode = new BitmapCache { EnableClearType = false },
+                Effect = shadow,
+                IsHitTestVisible = false
+            };
+
+            _outerCard = new Border
+            {
+                Background = _pal.CardBg,
+                BorderBrush = _pal.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(22, 18, 22, 18)
+            };
+
+            var root = new DockPanel();
+
+            var header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 14), Background = Brushes.Transparent };
+            header.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (e.ButtonState == MouseButtonState.Pressed)
+                {
+                    try { DragMove(); } catch { }
+                }
+            };
             var titleTb = new TextBlock
             {
-                Text = "☁ 云端账号与跨端同步",
-                FontSize = 18,
+                Text = "云端账号与跨端同步",
+                FontSize = 17.5,
                 FontWeight = FontWeights.Bold,
-                Foreground = _pal.TextPrimary
+                Foreground = _pal.TextPrimary,
+                VerticalAlignment = VerticalAlignment.Center
             };
             DockPanel.SetDock(titleTb, Dock.Left);
             header.Children.Add(titleTb);
 
-            var verPill = new Border
-            {
-                Background = _pal.SurfaceBg,
-                BorderBrush = _pal.Border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(8, 2, 8, 2),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock
-                {
-                    Text = AppMeta.VersionTag,
-                    FontSize = 11.5,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = _pal.TextSecondary
-                }
-            };
-            DockPanel.SetDock(verPill, Dock.Right);
-            header.Children.Add(verPill);
+            var topCloseBtn = GlassControlStyles.CreateGlassButton(
+                "×", Brushes.Transparent, _pal.TextSecondary, null, 16, new Thickness(8, 1, 8, 2), 7);
+            topCloseBtn.ToolTip = "关闭";
+            topCloseBtn.Click += delegate { CloseWithAnim(); };
+            DockPanel.SetDock(topCloseBtn, Dock.Right);
+            header.Children.Add(topCloseBtn);
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
 
@@ -148,12 +196,17 @@ namespace DesktopMemo
 
             var closeBtn = GlassControlStyles.CreateGlassButton(
                 "关闭", _pal.SurfaceBg, _pal.TextSecondary, _pal.Border, 12, new Thickness(14, 6, 14, 6), 8);
-            closeBtn.Click += delegate { Close(); };
+            closeBtn.Click += delegate { CloseWithAnim(); };
             DockPanel.SetDock(closeBtn, Dock.Right);
             bottomRow.Children.Add(closeBtn);
             DockPanel.SetDock(bottomRow, Dock.Bottom);
             root.Children.Add(bottomRow);
 
+            var bodyScroller = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
             var body = new StackPanel();
 
             // Logged-out panel with Email / WeChat QR tabs
@@ -236,14 +289,6 @@ namespace DesktopMemo
             loginBtnRow.Children.Add(_loginBtn);
             loginBtnRow.Children.Add(regBtn);
             _emailLoginPanel.Children.Add(loginBtnRow);
-
-            _emailLoginPanel.Children.Add(new TextBlock
-            {
-                Text = "● 自动云同步已永久开启（官方服务器 gyer.top）。不登录亦可完全离线本地使用。",
-                FontSize = 11.5,
-                Foreground = _pal.TextSecondary,
-                TextWrapping = TextWrapping.Wrap
-            });
             _loggedOutPanel.Children.Add(_emailLoginPanel);
             body.Children.Add(_loggedOutPanel);
 
@@ -485,8 +530,18 @@ namespace DesktopMemo
             };
             body.Children.Add(_statusText);
 
-            root.Children.Add(body);
-            Content = root;
+            bodyScroller.Content = body;
+            root.Children.Add(bodyScroller);
+            _outerCard.Child = root;
+            hostGrid.Children.Add(_shadowBackdrop);
+            hostGrid.Children.Add(_outerCard);
+            Content = hostGrid;
+
+            Loaded += delegate
+            {
+                SpringAnimationHelper.AnimateOpacity(_shadowBackdrop, 0.0, 1.0, 200);
+                SpringAnimationHelper.AnimatePopIn(_outerCard, 250);
+            };
         }
 
         private void SwitchLoggedOutTab(bool toWeChat)

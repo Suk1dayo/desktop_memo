@@ -111,7 +111,7 @@ async function runTests() {
     assert.ok(homeHtml.includes('closedby="any"'));
     assert.ok(homeHtml.includes('name="color-scheme"'));
     assert.ok(!homeHtml.includes('headerVersionPill'), 'Top header must not display version pill');
-    assert.ok(homeHtml.includes('theme-segmented'), 'Homepage must use unified segmented theme switcher');
+    assert.ok(!homeHtml.includes('theme-segmented'), 'Homepage must not include duplicate bottom theme switcher');
     assert.ok(homeHtml.includes('data-theme-toggle'), 'Homepage must include Sun/Moon orb toggle');
     assert.ok(homeHtml.includes('/theme-fx.js'), 'Homepage must load /theme-fx.js');
     assert.ok(homeHtml.includes('/logo.png'), 'Homepage must reference /logo.png');
@@ -306,6 +306,19 @@ async function runTests() {
     assert.equal(merge2.status, 200);
     assert.equal(merge2.json.data.Tasks.length, 1);
     assert.equal(merge2.json.data.Tasks[0].Id, 't1');
+
+    const mergeNoop = await jsonReq(baseUrl, '/api/sync/merge', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: {
+        baseSyncVersion: merge2.json.syncVersion,
+        deletedIds: merge2.json.deletedIds,
+        data: merge2.json.data,
+      },
+    });
+    assert.equal(mergeNoop.status, 200);
+    assert.equal(mergeNoop.json.syncVersion, merge2.json.syncVersion, 'No-op merge must not increment syncVersion');
+    assert.equal(mergeNoop.json.noChanges, true, 'No-op merge must report noChanges=true');
 
     const upAttach = await jsonReq(baseUrl, '/api/sync/attachments', {
       method: 'POST',
@@ -654,6 +667,20 @@ async function runTests() {
     assert.ok(appHtmlText.includes('id="wsQuickAddForm"'), '/app must include quick-add form');
     assert.ok(appHtmlText.includes('data-theme-toggle'), '/app must include Sun/Moon orb toggle');
     assert.ok(appHtmlText.includes('viewport-fit=cover'));
+    assert.ok(appHtmlText.includes('id="wsAiFabBtn"'), '/app must include floating AI quick-extract FAB');
+    assert.ok(appHtmlText.includes('id="wsQuickAiDialog"'), '/app must include quick AI extract dialog');
+    assert.ok(!appHtmlText.includes('id="noteThemeInput"'), '/app must not expose desktop sticky color picker');
+    assert.ok(!appHtmlText.includes('theme-segmented'), '/app must not include duplicate bottom theme switcher');
+
+    const publicDir = path.join(__dirname, '..', 'public');
+    const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'admin.js', 'styles.css', 'workspace.css']) {
+      const fpath = path.join(publicDir, fname);
+      if (fs.existsSync(fpath)) {
+        const text = fs.readFileSync(fpath, 'utf8');
+        assert.ok(!emojiRe.test(text), `Web asset ${fname} must not contain emojis`);
+      }
+    }
 
     const wsCssRes = await fetch(`${baseUrl}/workspace.css`);
     assert.equal(wsCssRes.status, 200);

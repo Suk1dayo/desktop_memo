@@ -499,7 +499,7 @@
         return;
       }
       if (res.status === 'scanned') {
-        setWxQrStatus('✓ 已扫码，请在手机微信上点击确认', 'ok');
+        setWxQrStatus('已扫码，请在手机微信上点击确认', 'ok');
         scheduleWxPoll(1500);
         return;
       }
@@ -515,7 +515,7 @@
       }
       if (res.status === 'confirmed') {
         stopWxQrPolling();
-        setWxQrStatus(res.purpose === 'bind' ? '✓ 微信绑定成功' : '✓ 登录成功，正在进入工作台...', 'ok');
+        setWxQrStatus(res.purpose === 'bind' ? '微信绑定成功' : '登录成功，正在进入工作台...', 'ok');
         await closeTopLayer(dlg);
         if (res.purpose !== 'bind') {
           window.location.href = '/app';
@@ -655,7 +655,7 @@
       const bound = Boolean(state.wechatBinding && state.wechatBinding.bound);
       const wxNick = (state.wechatBinding && state.wechatBinding.nickname) || '微信用户';
       $('wxBindingStatusText').textContent = bound
-        ? `✓ 已绑定微信（${wxNick}），可直接微信扫码快捷登录。`
+        ? `已绑定微信（${wxNick}），可直接微信扫码快捷登录。`
         : '当前未绑定微信，绑定后可在网页与电脑端直接扫码登录。';
       if ($('wxBindStartBtn')) {
         $('wxBindStartBtn').textContent = bound ? '换绑微信' : '扫码绑定微信';

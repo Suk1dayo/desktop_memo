@@ -1587,21 +1587,11 @@ namespace DesktopMemo
 
             stack.Children.Add(sysCard);
 
-            // Section 4.5: Cloud Account & Software Updates (V3.0)
-            var cloudCard = CreateSettingsCard("☁ 云端账号同步与版本更新 (" + AppMeta.VersionTag + ")");
+            // Section 4.5: Cloud Account & Software Updates
+            var cloudCard = CreateSettingsCard("☁ 云端账号与版本更新");
             var cloudStack = (StackPanel)cloudCard.Child;
 
             _cloudLoginRow = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var guestNote = new TextBlock
-            {
-                Text = "登录 DesktopMemo 账号后，将永久开启官方服务器 (gyer.top) 自动双向云同步，换机或网页端 /app 无需重复配置。不登录也可完全离线使用。",
-                FontFamily = ThemeService.AppFontFamily,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            _settingsLabels.Add(guestNote);
-            _cloudLoginRow.Children.Add(guestNote);
 
             var loginBtnRow = new StackPanel { Orientation = Orientation.Horizontal };
             var openLoginModalBtn = GlassControlStyles.CreateGlassButton("打开云端登录弹窗",
@@ -2628,7 +2618,7 @@ namespace DesktopMemo
                 {
                     panel.Children.Add(new TextBlock
                     {
-                        Text = "○ 暂无待办 · 点右上角 + 快速添加",
+                        Text = "暂无待办",
                         FontFamily = ThemeService.AppFontFamily,
                         FontSize = scale.SmallFontSize + 0.5,
                         Foreground = pal.TextSecondary,

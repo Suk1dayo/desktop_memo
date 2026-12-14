@@ -217,8 +217,6 @@ struct ProfileView: View {
             }
         } header: {
             Text("云端 AI 助手配置")
-        } footer: {
-            Text("API Key 使用 AES-256-GCM 加密保存在您的云端个人空间，AI 请求由您的服务端代为转发。")
         }
     }
 
@@ -232,8 +230,6 @@ struct ProfileView: View {
             }
         } header: {
             Text("安全与账号")
-        } footer: {
-            Text("DesktopMemo v3.10 · Native SwiftUI for iPhone & iPad")
         }
     }
 
