@@ -98,6 +98,9 @@
     undoSnapshot: null,
     undoTimer: null,
     syncing: false,
+    mergeInFlight: false,
+    mergeQueued: false,
+    mergePendingNotice: '',
     authTab: 'email',
     wxTicket: '',
     wxPollTimer: 0,
@@ -262,7 +265,7 @@
       if (animations.length > 0) {
         await Promise.race([
           Promise.allSettled(animations.map((a) => a.finished)),
-          new Promise((r) => setTimeout(r, 400)),
+          new Promise((r) => setTimeout(r, 200)),
         ]);
       }
       dialogEl.removeAttribute('data-closing');
@@ -399,25 +402,42 @@
   async function pushMergeToCloud(notice) {
     if (!state.data) return;
     state.data.LastModifiedIso = nowIsoLocal();
+    renderAll();
     setSyncBadge('保存中…');
+    if (notice) state.mergePendingNotice = notice;
+    if (state.mergeInFlight) {
+      state.mergeQueued = true;
+      return;
+    }
+    state.mergeInFlight = true;
     try {
-      const resp = await apiJson('/api/sync/merge', {
-        method: 'POST',
-        body: JSON.stringify({
-          baseSyncVersion: state.syncVersion,
-          data: state.data,
-          deletedIds: state.deletedIds,
-        }),
-      });
-      state.syncVersion = Number(resp.syncVersion || state.syncVersion + 1);
-      state.data = normalizeData(resp.data);
-      state.deletedIds = normalizeTombstones(resp.deletedIds);
-      setSyncBadge('云端已同步');
-      renderAll();
-      if (notice) showToast(notice, 'ok');
+      while (true) {
+        state.mergeQueued = false;
+        const currentNotice = state.mergePendingNotice;
+        state.mergePendingNotice = '';
+        const resp = await apiJson('/api/sync/merge', {
+          method: 'POST',
+          body: JSON.stringify({
+            baseSyncVersion: state.syncVersion,
+            data: state.data,
+            deletedIds: state.deletedIds,
+          }),
+        });
+        state.syncVersion = Number(resp.syncVersion || state.syncVersion + 1);
+        if (!state.mergeQueued) {
+          state.data = normalizeData(resp.data);
+          state.deletedIds = normalizeTombstones(resp.deletedIds);
+          setSyncBadge('云端已同步');
+          renderAll();
+          if (currentNotice) showToast(currentNotice, 'ok');
+          break;
+        }
+      }
     } catch (e) {
       setSyncBadge('待同步');
       showToast(e.message, 'err');
+    } finally {
+      state.mergeInFlight = false;
     }
   }
 
@@ -1454,33 +1474,27 @@
         if (!state.data) return;
         const input = $('wsQuickAddInput');
         const quadSel = $('wsQuickAddQuad');
-        const btn = $('wsQuickAddBtn');
         const title = (input?.value || '').trim();
         if (!title) return;
         const quadrant = Math.min(4, Math.max(1, Number(quadSel?.value || 2)));
-        if (btn) btn.disabled = true;
-        try {
-          state.data.Tasks.unshift({
-            Id: uuid(),
-            Title: title,
-            Notes: '',
-            DeadlineIso: '',
-            RemindAtIso: '',
-            Reminded: false,
-            Quadrant: quadrant,
-            AiScore: 0,
-            AiReason: '',
-            Completed: false,
-            CompletedAtIso: '',
-            CreatedAtIso: nowIsoLocal(),
-            NoteId: '',
-            AttachmentFiles: [],
-          });
-          if (input) input.value = '';
-          await pushMergeToCloud(`已快速添加到 Q${quadrant}`);
-        } finally {
-          if (btn) btn.disabled = false;
-        }
+        state.data.Tasks.unshift({
+          Id: uuid(),
+          Title: title,
+          Notes: '',
+          DeadlineIso: '',
+          RemindAtIso: '',
+          Reminded: false,
+          Quadrant: quadrant,
+          AiScore: 0,
+          AiReason: '',
+          Completed: false,
+          CompletedAtIso: '',
+          CreatedAtIso: nowIsoLocal(),
+          NoteId: '',
+          AttachmentFiles: [],
+        });
+        if (input) input.value = '';
+        pushMergeToCloud(`已快速添加到 Q${quadrant}`);
       });
     }
     if ($('wsMobLogoutBtn')) {

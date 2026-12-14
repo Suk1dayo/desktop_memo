@@ -276,13 +276,18 @@ html.dm-theme-vt::view-transition-new(root) {
   flex-shrink: 0;
   transition: transform 0.2s var(--ease-spring), border-color 0.2s, background-color 0.2s, color 0.2s;
 }
-.dm-theme-orb:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .dm-theme-orb:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: translateY(-1px);
+  }
 }
-.dm-theme-orb:active {
-  transform: scale(0.94);
+.dm-theme-orb:active,
+.dm-nav-menu-btn:active {
+  transition-duration: 0.06s;
+  transition-timing-function: ease-out;
+  transform: scale(0.95);
 }
 .dm-orb-svg {
   display: block;
@@ -335,6 +340,8 @@ html.dm-theme-vt::view-transition-new(root) {
 html {
   scroll-behavior: smooth;
   overflow-x: clip;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -342,11 +349,24 @@ html {
 body {
   margin: 0;
   overflow-x: clip;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   font-family: "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+}
+button,
+a,
+[role="button"],
+input,
+select,
+textarea,
+label,
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -439,8 +459,10 @@ code {
   .brand-logo {
     transition-timing-function: var(--ease-spring-physics);
   }
-  .brand-link:hover .brand-logo {
-    transform: scale(1.07) rotate(-2deg);
+  @media (hover: hover) and (pointer: fine) {
+    .brand-link:hover .brand-logo {
+      transform: scale(1.07) rotate(-2deg);
+    }
   }
 }
 .brand-text {
@@ -558,12 +580,16 @@ code {
     transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.28s ease-out;
     transition-timing-function: ease, ease, ease, linear(0, 0.014 1.1%, 0.056 2.3%, 0.214 4.8%, 0.99 12.9%, 1.153 16.5%, 1.186 18.6%, 1.179 20.8%, 1.031 28.4%, 0.985 32.8%, 0.973 36.1%, 1.003 48.2%, 1);
   }
-  .btn:hover:not(:disabled):not([aria-disabled="true"]) {
-    transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(-2px);
+    }
   }
-  .btn:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: translateY(0) scale(0.94);
-  }
+}
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
+  transition-duration: 0.06s;
+  transition-timing-function: ease-out;
+  transform: scale(0.95);
 }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
@@ -663,7 +689,7 @@ code {
   overflow: hidden;
   transition: transform 0.5s var(--ease-spring);
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
   .showcase-window {
     transition-timing-function: var(--ease-spring-physics);
   }
@@ -710,7 +736,7 @@ code {
   gap: 4px;
   transition: transform 0.35s var(--ease-spring), border-color 0.2s;
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
   .mini-card:hover {
     transform: translateX(4px);
     border-color: color-mix(in srgb, var(--accent) 40%, var(--border));

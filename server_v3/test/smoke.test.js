@@ -127,6 +127,7 @@ async function runTests() {
     assert.ok(cssText.includes('transition-behavior: allow-discrete'));
     assert.ok(cssText.includes('sibling-index()'));
     assert.ok(cssText.includes('appearance: base-select'));
+    assert.ok(cssText.includes('touch-action: manipulation'), 'styles.css must disable mobile 300ms tap delay / double-tap zoom');
     passed++;
 
     // 3. Site metadata
@@ -691,6 +692,8 @@ async function runTests() {
     const wsCssRes = await fetch(`${baseUrl}/workspace.css`);
     assert.equal(wsCssRes.status, 200);
     assert.equal(wsCssRes.headers.get('cache-control'), 'no-cache', 'workspace.css must disable stale HTTP caching');
+    const wsCssText = await wsCssRes.text();
+    assert.ok(wsCssText.includes('touch-action: manipulation'), 'workspace.css must disable mobile 300ms tap delay / double-tap zoom');
     const wsJsRes = await fetch(`${baseUrl}/workspace.js`);
     assert.equal(wsJsRes.status, 200);
     assert.equal(wsJsRes.headers.get('cache-control'), 'no-cache', 'workspace.js must disable stale HTTP caching');

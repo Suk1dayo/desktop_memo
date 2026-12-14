@@ -77,6 +77,26 @@ body {
   line-height: 1.5;
   accent-color: var(--accent);
   overflow-wrap: break-word;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"],
+input,
+select,
+textarea,
+label,
+summary,
+.ws-nav-item,
+.ws-mob-tab,
+.ws-course-block,
+.ws-pill,
+.ws-ai-fab,
+.dm-theme-orb {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (pointer: coarse) {
@@ -177,14 +197,18 @@ video {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, background-color 0.2s, color 0.2s;
 }
 
-.dm-theme-orb:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .dm-theme-orb:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: translateY(-1px);
+  }
 }
 
 .dm-theme-orb:active {
-  transform: scale(0.94);
+  transition-duration: 0.06s;
+  transition-timing-function: ease-out;
+  transform: scale(0.95);
 }
 
 .dm-orb-svg {
@@ -299,13 +323,17 @@ html.dm-theme-vt::view-transition-new(root) {
   .btn {
     transition-timing-function: ease, ease, linear(0, 0.014 1.1%, 0.056 2.3%, 0.214 4.8%, 0.99 12.9%, 1.153 16.5%, 1.186 18.6%, 1.179 20.8%, 1.031 28.4%, 0.985 32.8%, 0.973 36.1%, 1.003 48.2%, 1);
   }
-  .btn:hover:not(:disabled) {
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
   }
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transition-duration: 0.06s;
+  transition-timing-function: ease-out;
+  transform: scale(0.95);
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -1614,14 +1642,21 @@ html.dm-theme-vt::view-transition-new(root) {
   .ws-ai-fab {
     transition-timing-function: linear(0, 0.014 1.1%, 0.056 2.3%, 0.214 4.8%, 0.99 12.9%, 1.153 16.5%, 1.186 18.6%, 1.179 20.8%, 1.031 28.4%, 0.985 32.8%, 0.973 36.1%, 1.003 48.2%, 1), ease, ease;
   }
-  .ws-ai-fab:hover {
-    transform: translateY(-3px) scale(1.03);
-    background: var(--accent-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .ws-ai-fab:hover {
+      transform: translateY(-3px) scale(1.03);
+      background: var(--accent-hover);
+    }
   }
 }
 
-.ws-ai-fab:active {
-  transform: scale(0.93);
+.ws-ai-fab:active,
+.ws-nav-item:active,
+.ws-mob-tab:active,
+.ws-pill:active {
+  transition-duration: 0.06s;
+  transition-timing-function: ease-out;
+  transform: scale(0.95);
 }
 
 .ws-ai-fab-hide {
