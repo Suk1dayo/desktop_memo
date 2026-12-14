@@ -165,7 +165,7 @@ async function handleAdminRoute(req, res, ctx, pathname, readJsonBody, sendJson,
           checkPath: Boolean(wx.checkPath),
         },
         releases: {
-          latestVersion: rel.latestVersion || 'v3.11',
+          latestVersion: rel.latestVersion || 'v3.12',
           githubReleasesUrl: rel.githubReleasesUrl || 'https://github.com/Suk1dayo/desktop_memo/releases',
           releaseNotes: rel.releaseNotes || '',
         },

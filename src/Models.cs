@@ -8,8 +8,8 @@ namespace DesktopMemo
 {
     public static partial class AppMeta
     {
-        public const string Version = "3.11.0";
-        public const string VersionTag = "v3.11";
+        public const string Version = "3.12.0";
+        public const string VersionTag = "v3.12";
     }
 
     public class DeadlineDisplayInfo
