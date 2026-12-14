@@ -7,12 +7,16 @@
   <script>
     try {
       document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+      if (localStorage.getItem("dm_liquid_glass_beta") === "1") {
+        document.documentElement.setAttribute("data-surface", "liquid-glass");
+      }
     } catch {}
   </script>
   <title>DesktopMemo 桌面便签 · 轻量安静的待办与课表桌面助手</title>
   <meta name="description" content="DesktopMemo 是一款安静贴在桌面上的待办便签、四象限日程与高校课表助手，不登录也能本地离线使用。">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="/styles.css?v=3.12.2">
+  <link rel="stylesheet" href="/liquid-glass.css?v=3.12.3">
 </head>
 <body>
   <div id="dmIntroOverlay" class="intro-curtain hidden" role="status" aria-live="polite">
@@ -243,6 +247,11 @@
 
           <div class="card cloud-security-card">
             <h3>账号安全与微信绑定</h3>
+
+            <label class="dm-check-line">
+              <input id="siteLiquidGlassToggle" type="checkbox" data-liquid-glass-toggle>
+              <span>液态玻璃界面材质 <span class="ws-beta-tag">Beta</span></span>
+            </label>
 
             <div class="sub-form hidden" id="wxBindingCard">
               <h4>微信扫码绑定</h4>
@@ -496,6 +505,7 @@
   </dialog>
 
   <script src="/theme-fx.js?v=3.12"></script>
+  <script src="/liquid-glass.js?v=3.12.3"></script>
   <script src="/app.js?v=3.12"></script>
 </body>
 </html>

@@ -672,15 +672,17 @@ async function runTests() {
     assert.ok(appHtmlText.includes('id="wsQuickAiDialog"'), '/app must include quick AI extract dialog');
     assert.ok(!appHtmlText.includes('id="noteThemeInput"'), '/app must not expose desktop sticky color picker');
     assert.ok(!appHtmlText.includes('theme-segmented'), '/app must not include duplicate bottom theme switcher');
+    assert.ok(appHtmlText.includes('id="wsAccLiquidGlassToggle"'), '/app must include Liquid Glass Beta settings toggle');
+    assert.ok(appHtmlText.includes('data-liquid-glass-toggle'), '/app must include data-liquid-glass-toggle binding');
 
     const publicDir = path.join(__dirname, '..', 'public');
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'admin.js', 'styles.css', 'workspace.css']) {
+    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'admin.js', 'liquid-glass.js', 'styles.css', 'workspace.css', 'liquid-glass.css']) {
       const fpath = path.join(publicDir, fname);
       if (fs.existsSync(fpath)) {
         const text = fs.readFileSync(fpath, 'utf8');
         assert.ok(!emojiRe.test(text), `Web asset ${fname} must not contain emojis`);
-        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'app.js') {
+        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'app.js' || fname === 'liquid-glass.js') {
           const svgs = text.match(/<svg\b[^>]*>/g) || [];
           for (const tag of svgs) {
             assert.ok(/\bwidth=/.test(tag) && /\bheight=/.test(tag), `SVG in ${fname} must declare intrinsic width and height: ${tag}`);
@@ -697,6 +699,12 @@ async function runTests() {
     const wsJsRes = await fetch(`${baseUrl}/workspace.js`);
     assert.equal(wsJsRes.status, 200);
     assert.equal(wsJsRes.headers.get('cache-control'), 'no-cache', 'workspace.js must disable stale HTTP caching');
+    const lgCssRes = await fetch(`${baseUrl}/liquid-glass.css`);
+    assert.equal(lgCssRes.status, 200);
+    assert.equal(lgCssRes.headers.get('cache-control'), 'no-cache', 'liquid-glass.css must disable stale HTTP caching');
+    const lgJsRes = await fetch(`${baseUrl}/liquid-glass.js`);
+    assert.equal(lgJsRes.status, 200);
+    assert.equal(lgJsRes.headers.get('cache-control'), 'no-cache', 'liquid-glass.js must disable stale HTTP caching');
     const wsJsText = await wsJsRes.text();
     assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
     assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');

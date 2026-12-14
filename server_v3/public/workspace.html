@@ -25,6 +25,9 @@
         } else {
           document.documentElement.removeAttribute('data-theme');
         }
+        if (localStorage.getItem('dm_liquid_glass_beta') === '1') {
+          document.documentElement.setAttribute('data-surface', 'liquid-glass');
+        }
       } catch (e) {}
     })();
   </script>
@@ -32,6 +35,7 @@
   <meta name="description" content="DesktopMemo 云端用户空间与在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签、AI 截图提取与个人云端设置。">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="/workspace.css?v=3.12.2">
+  <link rel="stylesheet" href="/liquid-glass.css?v=3.12.3">
 </head>
 <body>
   <div id="wsBootMask" class="ws-boot-mask" role="status" aria-live="polite">
@@ -447,6 +451,10 @@
                 <input id="wsAccAiFabToggle" type="checkbox" checked>
                 <span>显示实时 AI 浮空快捷按钮</span>
               </label>
+              <label class="ws-check">
+                <input id="wsAccLiquidGlassToggle" type="checkbox" data-liquid-glass-toggle>
+                <span>液态玻璃界面材质 <span class="ws-beta-tag">Beta</span></span>
+              </label>
               <div id="wsAccAiStatus" class="ws-status hidden" role="status"></div>
               <div class="ws-dialog-foot">
                 <button type="button" id="wsAccAiTestBtn" class="btn btn-secondary btn-sm">测试连通</button>
@@ -776,6 +784,10 @@
         <div class="ws-user-name" id="wsMobUserName">—</div>
         <div class="ws-user-email" id="wsMobUserEmail">—</div>
       </div>
+      <label class="ws-check ws-mob-check">
+        <input id="wsMobLiquidGlassToggle" type="checkbox" data-liquid-glass-toggle>
+        <span>液态玻璃界面 <span class="ws-beta-tag">Beta</span></span>
+      </label>
       <div class="ws-mob-menu-actions">
         <button type="button" id="wsMobAccountBtn" class="btn btn-secondary">个人中心与云端设置</button>
         <button type="button" id="wsMobAiSortBtn" class="btn btn-secondary">AI 智能排序</button>
@@ -849,6 +861,7 @@
   </dialog>
 
   <script src="/theme-fx.js?v=3.12"></script>
+  <script src="/liquid-glass.js?v=3.12.3"></script>
   <script src="/workspace.js?v=3.12.2"></script></script>
 </body>
 </html>
