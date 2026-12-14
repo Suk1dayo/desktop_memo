@@ -25,17 +25,13 @@
         } else {
           document.documentElement.removeAttribute('data-theme');
         }
-        if (localStorage.getItem('dm_liquid_glass_beta') === '1') {
-          document.documentElement.setAttribute('data-surface', 'liquid-glass');
-        }
       } catch (e) {}
     })();
   </script>
   <title>DesktopMemo · 用户空间与在线工作台</title>
   <meta name="description" content="DesktopMemo 云端用户空间与在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签、AI 截图提取与个人云端设置。">
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="stylesheet" href="/workspace.css?v=3.12.2">
-  <link rel="stylesheet" href="/liquid-glass.css?v=3.12.4">
+  <link rel="stylesheet" href="/workspace.css?v=3.12.5">
 </head>
 <body>
   <div id="wsBootMask" class="ws-boot-mask" role="status" aria-live="polite">
@@ -451,10 +447,6 @@
                 <input id="wsAccAiFabToggle" type="checkbox" checked>
                 <span>显示实时 AI 浮空快捷按钮</span>
               </label>
-              <label class="ws-check">
-                <input id="wsAccLiquidGlassToggle" type="checkbox" data-liquid-glass-toggle>
-                <span>液态玻璃界面材质 <span class="ws-beta-tag">Beta</span></span>
-              </label>
               <div id="wsAccAiStatus" class="ws-status hidden" role="status"></div>
               <div class="ws-dialog-foot">
                 <button type="button" id="wsAccAiTestBtn" class="btn btn-secondary btn-sm">测试连通</button>
@@ -582,7 +574,7 @@
   </dialog>
 
   <!-- 课程编辑弹窗 -->
-  <dialog id="courseDialog" closedby="any" aria-labelledby="courseDialogTitle">
+  <dialog id="courseDialog" data-no-light-dismiss="1" aria-labelledby="courseDialogTitle">
     <form id="courseForm" class="ws-dialog-box">
       <header class="ws-dialog-head">
         <h3 id="courseDialogTitle">添加课程</h3>
@@ -647,7 +639,23 @@
       </div>
       <div class="ws-field">
         <label for="courseColorInput">卡片颜色</label>
-        <input id="courseColorInput" type="color" value="#C96442">
+        <input id="courseColorInput" type="hidden" value="#C96442">
+        <div class="ws-color-row">
+          <span id="courseColorSwatch" class="ws-color-swatch" style="background:#C96442" aria-hidden="true"></span>
+          <code id="courseColorHexLbl" class="ws-color-hex">#C96442</code>
+          <button type="button" id="courseColorEditBtn" class="btn btn-secondary btn-xs">选择颜色</button>
+        </div>
+        <div id="courseColorPanel" class="ws-color-panel hidden">
+          <div id="courseColorPresets" class="ws-color-swatches" role="radiogroup" aria-label="预设课程颜色"></div>
+          <div class="ws-color-custom-row">
+            <input id="courseColorDraftInput" type="color" value="#C96442" aria-label="自定义颜色">
+            <input id="courseColorHexInput" type="text" maxlength="7" value="#C96442" placeholder="#C96442" aria-label="十六进制色值">
+          </div>
+          <div class="ws-color-panel-foot">
+            <button type="button" id="courseColorCancelBtn" class="btn btn-ghost btn-xs">取消</button>
+            <button type="button" id="courseColorConfirmBtn" class="btn btn-primary btn-xs">确认颜色</button>
+          </div>
+        </div>
       </div>
       <footer class="ws-dialog-foot">
         <button type="button" id="courseDeleteBtn" class="btn btn-danger hidden">删除课程</button>
@@ -784,10 +792,6 @@
         <div class="ws-user-name" id="wsMobUserName">—</div>
         <div class="ws-user-email" id="wsMobUserEmail">—</div>
       </div>
-      <label class="ws-check ws-mob-check">
-        <input id="wsMobLiquidGlassToggle" type="checkbox" data-liquid-glass-toggle>
-        <span>液态玻璃界面 <span class="ws-beta-tag">Beta</span></span>
-      </label>
       <div class="ws-mob-menu-actions">
         <button type="button" id="wsMobAccountBtn" class="btn btn-secondary">个人中心与云端设置</button>
         <button type="button" id="wsMobAiSortBtn" class="btn btn-secondary">AI 智能排序</button>
@@ -861,7 +865,6 @@
   </dialog>
 
   <script src="/theme-fx.js?v=3.12"></script>
-  <script type="module" src="/liquid-glass.js?v=3.12.4"></script>
-  <script src="/workspace.js?v=3.12.2"></script></script>
+  <script src="/workspace.js?v=3.12.5"></script></script>
 </body>
 </html>

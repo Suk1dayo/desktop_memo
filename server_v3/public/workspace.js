@@ -290,7 +290,7 @@
         if (dlg.id === 'wsAuthDialog') stopWsWxPoll();
       });
 
-      if (!('closedBy' in HTMLDialogElement.prototype)) {
+      if (!dlg.hasAttribute('data-no-light-dismiss') && !('closedBy' in HTMLDialogElement.prototype)) {
         let pressedOutside = false;
         dlg.addEventListener('pointerdown', (e) => {
           pressedOutside = isOutside(e, dlg);
@@ -1065,7 +1065,48 @@
     $('taskDialog').showModal();
   }
 
+  const COURSE_COLOR_PRESETS = [
+    '#C96442',
+    '#D95F59',
+    '#D48A29',
+    '#3D8B5E',
+    '#2B8A88',
+    '#3B73B9',
+    '#5E60B8',
+    '#8E5596',
+    '#B85A84',
+    '#647082',
+  ];
+
+  function normalizeHexColor(raw, fallback = '#C96442') {
+    const val = String(raw || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) return val.toUpperCase();
+    return fallback;
+  }
+
+  function syncCourseColorConfirmed(hex) {
+    const c = normalizeHexColor(hex);
+    if ($('courseColorInput')) $('courseColorInput').value = c;
+    if ($('courseColorSwatch')) $('courseColorSwatch').style.backgroundColor = c;
+    if ($('courseColorHexLbl')) $('courseColorHexLbl').textContent = c;
+  }
+
+  function syncCourseColorDraft(hex) {
+    const c = normalizeHexColor(hex);
+    if ($('courseColorDraftInput')) $('courseColorDraftInput').value = c.toLowerCase();
+    if ($('courseColorHexInput')) $('courseColorHexInput').value = c;
+    const grid = $('courseColorPresets');
+    if (grid) {
+      grid.querySelectorAll('.ws-color-chip').forEach((chip) => {
+        const active = chip.dataset.color === c;
+        chip.classList.toggle('active', active);
+        chip.setAttribute('aria-checked', String(active));
+      });
+    }
+  }
+
   function openCourseDialog(course = null) {
+    const color = normalizeHexColor(course?.ColorHex);
     $('courseDialogTitle').textContent = course ? '编辑课程' : '添加课程';
     $('courseEditId').value = course ? course.Id : '';
     $('courseNameInput').value = course ? course.Name || '' : '';
@@ -1077,7 +1118,9 @@
     $('courseEndSecInput').value = String(course?.EndSection || 2);
     $('courseStartWeekInput').value = String(course?.StartWeek || 1);
     $('courseEndWeekInput').value = String(course?.EndWeek || 16);
-    $('courseColorInput').value = /^#[0-9a-fA-F]{6}$/.test(course?.ColorHex || '') ? course.ColorHex : '#C96442';
+    syncCourseColorConfirmed(color);
+    syncCourseColorDraft(color);
+    if ($('courseColorPanel')) $('courseColorPanel').classList.add('hidden');
     $('courseDeleteBtn').classList.toggle('hidden', !course);
     $('courseDialog').showModal();
   }
@@ -1712,10 +1755,61 @@
       await pushMergeToCloud(id ? '日程已更新' : '新日程已保存并同步');
     });
 
+    /* 课程颜色选择（带确认按钮） */
+    if ($('courseColorPresets')) {
+      const presetGrid = $('courseColorPresets');
+      presetGrid.textContent = '';
+      COURSE_COLOR_PRESETS.forEach((hex) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ws-color-chip';
+        chip.dataset.color = hex;
+        chip.style.backgroundColor = hex;
+        chip.setAttribute('role', 'radio');
+        chip.setAttribute('aria-checked', 'false');
+        chip.setAttribute('aria-label', `选择颜色 ${hex}`);
+        chip.addEventListener('click', () => syncCourseColorDraft(hex));
+        presetGrid.appendChild(chip);
+      });
+    }
+    if ($('courseColorEditBtn')) {
+      $('courseColorEditBtn').addEventListener('click', () => {
+        const panel = $('courseColorPanel');
+        if (!panel) return;
+        const opening = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !opening);
+        if (opening) syncCourseColorDraft($('courseColorInput')?.value);
+      });
+    }
+    if ($('courseColorDraftInput')) {
+      const onDraft = (ev) => syncCourseColorDraft(ev.target.value);
+      $('courseColorDraftInput').addEventListener('input', onDraft);
+      $('courseColorDraftInput').addEventListener('change', onDraft);
+    }
+    if ($('courseColorHexInput')) {
+      $('courseColorHexInput').addEventListener('input', (ev) => {
+        const v = String(ev.target.value || '').trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(v)) syncCourseColorDraft(v);
+      });
+    }
+    if ($('courseColorCancelBtn')) {
+      $('courseColorCancelBtn').addEventListener('click', () => {
+        if ($('courseColorPanel')) $('courseColorPanel').classList.add('hidden');
+      });
+    }
+    if ($('courseColorConfirmBtn')) {
+      $('courseColorConfirmBtn').addEventListener('click', () => {
+        const hex = normalizeHexColor($('courseColorHexInput')?.value, normalizeHexColor($('courseColorDraftInput')?.value));
+        syncCourseColorConfirmed(hex);
+        if ($('courseColorPanel')) $('courseColorPanel').classList.add('hidden');
+      });
+    }
+
     /* 课程表单 */
     $('courseForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const id = $('courseEditId').value;
+      const hit = id ? state.data.Timetable.Courses.find((c) => c.Id === id) : null;
       const startSec = Number($('courseStartSecInput').value || 1);
       const endSec = Math.max(startSec, Number($('courseEndSecInput').value || startSec));
       const payload = {
@@ -1728,18 +1822,17 @@
         EndSection: endSec,
         StartWeek: Number($('courseStartWeekInput').value || 1),
         EndWeek: Math.max(Number($('courseStartWeekInput').value || 1), Number($('courseEndWeekInput').value || 16)),
-        ColorHex: $('courseColorInput').value || '#C96442',
-        CustomWeeks: [],
-        ExcludedWeeks: [],
+        ColorHex: normalizeHexColor($('courseColorInput')?.value),
+        CustomWeeks: Array.isArray(hit?.CustomWeeks) ? hit.CustomWeeks : [],
+        ExcludedWeeks: Array.isArray(hit?.ExcludedWeeks) ? hit.ExcludedWeeks : [],
       };
-      if (id) {
-        const hit = state.data.Timetable.Courses.find((c) => c.Id === id);
-        if (hit) Object.assign(hit, payload);
+      if (hit) {
+        Object.assign(hit, payload);
       } else {
         state.data.Timetable.Courses.push({ Id: uuid(), ...payload });
       }
       await closeTopLayer($('courseDialog'));
-      await pushMergeToCloud(id ? '课程已更新' : '课程已添加');
+      await pushMergeToCloud(hit ? '课程已更新' : '课程已添加');
     });
 
     $('courseDeleteBtn').addEventListener('click', async () => {

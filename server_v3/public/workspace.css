@@ -692,13 +692,16 @@ html.dm-theme-vt::view-transition-new(root) {
   gap: 6px;
 }
 
-.ws-field label {
+.ws-field > label {
+  align-self: flex-start;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-muted);
+  pointer-events: none;
+  user-select: none;
 }
 
-.ws-field input,
+.ws-field input:not([type="checkbox"], [type="radio"], [type="color"]),
 .ws-field select,
 .ws-field textarea,
 .ws-search {
@@ -707,9 +710,93 @@ html.dm-theme-vt::view-transition-new(root) {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 9px 12px;
+  padding: 8px 11px;
   font-size: 0.92rem;
   font-family: inherit;
+}
+
+.ws-color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-color-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.ws-color-hex {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  background: var(--bg-muted);
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+
+.ws-color-panel {
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-color-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ws-color-chip {
+  height: 30px;
+  min-block-size: 30px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ws-color-chip.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-elevated);
+}
+
+.ws-color-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-color-custom-row input[type="color"] {
+  width: 40px;
+  height: 34px;
+  min-block-size: 34px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ws-color-custom-row input[type="text"] {
+  flex: 1;
+  min-block-size: 34px;
+  padding: 6px 10px;
+}
+
+.ws-color-panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .ws-field input:focus,
