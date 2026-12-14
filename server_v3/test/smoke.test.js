@@ -705,6 +705,14 @@ async function runTests() {
     const lgJsRes = await fetch(`${baseUrl}/liquid-glass.js`);
     assert.equal(lgJsRes.status, 200);
     assert.equal(lgJsRes.headers.get('cache-control'), 'no-cache', 'liquid-glass.js must disable stale HTTP caching');
+    const lgEngineRes = await fetch(`${baseUrl}/vendor/liquid-glass/engine.js`);
+    assert.equal(lgEngineRes.status, 200);
+    assert.equal(lgEngineRes.headers.get('cache-control'), 'no-cache');
+    const lgEngineText = await lgEngineRes.text();
+    assert.ok(lgEngineText.includes('#version 300 es') && lgEngineText.includes('webgl2') && lgEngineText.includes('getGlassEngine'), 'Vendored engine.js must contain upstream WebGL2 shader engine');
+    const lgSnapRes = await fetch(`${baseUrl}/vendor/liquid-glass/dom-snapshot.js`);
+    assert.equal(lgSnapRes.status, 200);
+    assert.equal(lgSnapRes.headers.get('cache-control'), 'no-cache');
     const wsJsText = await wsJsRes.text();
     assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
     assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');
