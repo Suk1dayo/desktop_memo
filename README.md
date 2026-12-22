@@ -170,4 +170,4 @@ desktop_memo/
 
 ## 许可证
 
-MIT License
+MITNC License
