@@ -114,6 +114,8 @@ async function runTests() {
     assert.ok(!homeHtml.includes('theme-segmented'), 'Homepage must not include duplicate bottom theme switcher');
     assert.ok(homeHtml.includes('data-theme-toggle'), 'Homepage must include Sun/Moon orb toggle');
     assert.ok(homeHtml.includes('/theme-fx.js'), 'Homepage must load /theme-fx.js');
+    assert.ok(homeHtml.includes('/christmas.js'), 'Homepage must load /christmas.js');
+    assert.ok(homeHtml.includes('id="dmXmasHeroPill"'), 'Homepage must include Christmas hero pill');
     assert.ok(homeHtml.includes('/logo.png'), 'Homepage must reference /logo.png');
     assert.ok(homeHtml.includes('href="/download"'), 'Homepage must link to dedicated /download page');
 
@@ -675,15 +677,16 @@ async function runTests() {
     assert.ok(!appHtmlText.includes('liquid-glass'), '/app must not load removed Liquid Glass assets');
     assert.ok(appHtmlText.includes('id="courseColorConfirmBtn"'), '/app must include explicit course color confirm button');
     assert.ok(appHtmlText.includes('data-no-light-dismiss="1"'), '/app course dialog must guard against accidental light-dismiss');
+    assert.ok(appHtmlText.includes('id="wsAccXmasToggle"'), '/app must include Christmas & snowfall toggle');
 
     const publicDir = path.join(__dirname, '..', 'public');
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'admin.js', 'styles.css', 'workspace.css']) {
+    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'admin.js', 'christmas.js', 'styles.css', 'workspace.css', 'christmas.css']) {
       const fpath = path.join(publicDir, fname);
       if (fs.existsSync(fpath)) {
         const text = fs.readFileSync(fpath, 'utf8');
         assert.ok(!emojiRe.test(text), `Web asset ${fname} must not contain emojis`);
-        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'app.js') {
+        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'app.js' || fname === 'christmas.js') {
           const svgs = text.match(/<svg\b[^>]*>/g) || [];
           for (const tag of svgs) {
             assert.ok(/\bwidth=/.test(tag) && /\bheight=/.test(tag), `SVG in ${fname} must declare intrinsic width and height: ${tag}`);
@@ -701,6 +704,12 @@ async function runTests() {
     const wsJsRes = await fetch(`${baseUrl}/workspace.js`);
     assert.equal(wsJsRes.status, 200);
     assert.equal(wsJsRes.headers.get('cache-control'), 'no-cache', 'workspace.js must disable stale HTTP caching');
+    const xmasCssRes = await fetch(`${baseUrl}/christmas.css`);
+    assert.equal(xmasCssRes.status, 200);
+    assert.equal(xmasCssRes.headers.get('cache-control'), 'no-cache', 'christmas.css must disable stale HTTP caching');
+    const xmasJsRes = await fetch(`${baseUrl}/christmas.js`);
+    assert.equal(xmasJsRes.status, 200);
+    assert.equal(xmasJsRes.headers.get('cache-control'), 'no-cache', 'christmas.js must disable stale HTTP caching');
     const wsJsText = await wsJsRes.text();
     assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
     assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');

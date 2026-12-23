@@ -1,0 +1,234 @@
+/*!
+ * DesktopMemo Christmas & Snowfall Overlay
+ * Warm editorial holiday styling (zero emojis, preserves all button sizes & single-row mobile header)
+ */
+
+#dmSnowCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 55;
+  display: none;
+}
+
+:root.dm-xmas-on #dmSnowCanvas {
+  display: block;
+}
+
+/* Header & topbar garland (purely decorative, never expands layout height) */
+.dm-xmas-garland {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 2px);
+  height: 22px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 41;
+  display: flex;
+  justify-content: center;
+  opacity: 0.94;
+}
+
+.dm-xmas-garland svg {
+  flex: 0 0 auto;
+  display: block;
+  width: max(100%, 1200px);
+  height: 22px;
+}
+
+@keyframes dmBulbGlow {
+  0%, 100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.dm-xmas-bulb-a,
+.dm-xmas-bulb-b,
+.dm-xmas-bulb-c,
+.dm-xmas-bulb-d {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dm-xmas-bulb-a {
+    animation: dmBulbGlow 2.4s ease-in-out infinite;
+  }
+  .dm-xmas-bulb-b {
+    animation: dmBulbGlow 2.9s ease-in-out 0.6s infinite;
+  }
+  .dm-xmas-bulb-c {
+    animation: dmBulbGlow 2.6s ease-in-out 1.2s infinite;
+  }
+  .dm-xmas-bulb-d {
+    animation: dmBulbGlow 3.2s ease-in-out 1.8s infinite;
+  }
+}
+
+/* Cute SVG Santa hat perched on brand logo (does not change link box size) */
+:root.dm-xmas-on .brand-link,
+:root.dm-xmas-on .ws-sidebar-brand,
+:root.dm-xmas-on .intro-brand {
+  position: relative;
+}
+
+:root.dm-xmas-on .brand-link {
+  overflow: visible;
+}
+
+.dm-santa-hat {
+  position: absolute;
+  top: -8px;
+  left: -5px;
+  width: 22px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 3;
+  transform: rotate(-16deg);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+}
+
+:root.dm-xmas-on .ws-sidebar-brand .dm-santa-hat {
+  top: -6px;
+  left: -1px;
+}
+
+:root.dm-xmas-on .intro-brand .dm-santa-hat {
+  top: -10px;
+  left: -7px;
+  width: 26px;
+  height: 21px;
+}
+
+@media (max-width: 760px) {
+  :root.dm-xmas-on .brand-link .dm-santa-hat {
+    top: -6px;
+    left: -5px;
+    width: 18px;
+    height: 15px;
+  }
+}
+
+/* Subtle festive badge on homepage hero (hidden when turned off) */
+.dm-xmas-pill {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 0 0 10px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #9e2f24;
+  background: rgba(184, 59, 46, 0.09);
+  border: 1px solid rgba(184, 59, 46, 0.24);
+}
+
+.dm-xmas-pill svg {
+  color: #2d6a4f;
+  flex-shrink: 0;
+}
+
+:root.dm-xmas-on .dm-xmas-pill {
+  display: inline-flex;
+}
+
+:root.dm-xmas-on[data-theme="dark"] .dm-xmas-pill {
+  color: #f4b6ac;
+  background: rgba(201, 74, 56, 0.16);
+  border-color: rgba(244, 182, 172, 0.28);
+}
+
+:root.dm-xmas-on[data-theme="dark"] .dm-xmas-pill svg {
+  color: #77c299;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.dm-xmas-on:not([data-theme="light"]) .dm-xmas-pill {
+    color: #f4b6ac;
+    background: rgba(201, 74, 56, 0.16);
+    border-color: rgba(244, 182, 172, 0.28);
+  }
+  :root.dm-xmas-on:not([data-theme="light"]) .dm-xmas-pill svg {
+    color: #77c299;
+  }
+}
+
+/* Subtle bottom-right pine silhouette on wide desktop marketing pages only */
+.dm-xmas-corner-tree {
+  position: fixed;
+  right: 22px;
+  bottom: 0;
+  width: 96px;
+  height: 78px;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0.84;
+  display: none;
+}
+
+@media (min-width: 1080px) {
+  :root.dm-xmas-on .dm-xmas-corner-tree {
+    display: block;
+  }
+}
+
+/* Compact snowflake toggle button on marketing/info pages (not rendered on /app) */
+.dm-xmas-float-btn {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  z-index: 56;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 38px;
+  block-size: 38px;
+  min-block-size: 38px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  box-shadow: 0 6px 18px rgba(28, 27, 24, 0.12);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, transform 0.08s ease-out;
+}
+
+.dm-xmas-float-btn[aria-pressed="true"] {
+  color: #b83b2e;
+  border-color: rgba(184, 59, 46, 0.35);
+  background: color-mix(in srgb, var(--surface) 88%, rgba(184, 59, 46, 0.12));
+}
+
+:root[data-theme="dark"] .dm-xmas-float-btn[aria-pressed="true"] {
+  color: #f4b6ac;
+  border-color: rgba(244, 182, 172, 0.34);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dm-xmas-float-btn[aria-pressed="true"] {
+    color: #f4b6ac;
+    border-color: rgba(244, 182, 172, 0.34);
+  }
+}
+
+.dm-xmas-float-btn:active {
+  transform: scale(0.94);
+}
+
+.ws-mob-xmas-check {
+  padding: 6px 2px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
