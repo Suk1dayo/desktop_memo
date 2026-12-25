@@ -40,7 +40,8 @@ namespace DesktopMemo
 
         private DashboardWindow _dashboardWindow;
         private WinForms.NotifyIcon _trayIcon;
-        private WinForms.ToolStripMenuItem _trayAutoStartItem;
+        private TrayMenuWindow _trayMenuWindow;
+        private DateTime _lastTrayMenuClosedUtc = DateTime.MinValue;
         private HwndSource _hotkeySource;
         private bool _hotkeysPaused = false;
         private uint _activeVoiceVk = 0;
@@ -63,15 +64,24 @@ namespace DesktopMemo
         private readonly HashSet<string> _revivedParcelIds = new HashSet<string>();
         private List<ParcelItem> _lastParcelUndoItems = new List<ParcelItem>();
         private bool _lastParcelUndoWasDelete = false;
+        private List<MemoTask> _lastClearedTasks = new List<MemoTask>();
+        private string _lastUndoLabel = "";
+        private Action _lastUndoCallback = null;
         private UndoToastWindow _undoToast;
+        private SpotlightCaptureWindow _spotlightWindow;
         private long _localDataVersion = 0;
         private long _pushedDataVersion = 0;
         private bool _isRemoteSyncInFlight = false;
         private bool _isCloudSyncInFlight = false;
         private bool _allHiddenByUser = false;
 
+        public bool UseAsyncDiskSave { get; set; }
+        public event Action<string> UndoAvailable;
+
         public bool CanUndoAiSort { get { return _lastAiSnapshot != null; } }
         public bool CanUndoDelete { get { return _lastDeletedTask != null; } }
+        public bool CanUndoLastAction { get { return _lastUndoCallback != null; } }
+        public string LastUndoLabel { get { return _lastUndoLabel; } }
         public bool HasPendingRemotePush { get { return _localDataVersion > _pushedDataVersion; } }
         public long LocalDataVersion { get { return _localDataVersion; } }
         public string HotkeyWarningMessage { get; private set; }
@@ -216,7 +226,18 @@ namespace DesktopMemo
         private void SaveDataMarkSelf(bool isLocalMutation)
         {
             _lastSelfWriteUtc = DateTime.UtcNow;
-            Storage.SaveData(Data);
+            if (UseAsyncDiskSave)
+            {
+                string rawSnapshot = Storage.SerializeDataCompact(Data);
+                Task.Run(delegate
+                {
+                    try { Storage.WriteRawDataJsonAtomic(rawSnapshot); } catch { }
+                });
+            }
+            else
+            {
+                Storage.SaveData(Data);
+            }
             if (isLocalMutation)
             {
                 _localDataVersion++;
@@ -303,15 +324,16 @@ namespace DesktopMemo
 
         public void OpenCloudAccountDialog(bool openWeChatTab = false)
         {
+            if (_dashboardWindow != null && _dashboardWindow.IsVisible)
+            {
+                _dashboardWindow.OpenOrToggleAccountPopover(openWeChatTab, false);
+                return;
+            }
             var dlg = new CloudAccountDialog(this, delegate
             {
                 if (_dashboardWindow != null) _dashboardWindow.ApplyThemeAndRefreshAll();
                 RefreshAllViews();
             }, openWeChatTab);
-            if (_dashboardWindow != null && _dashboardWindow.IsVisible)
-            {
-                dlg.Owner = _dashboardWindow;
-            }
             dlg.ShowDialog();
         }
 
@@ -343,6 +365,11 @@ namespace DesktopMemo
             {
                 _hotkeySource.Dispose();
                 _hotkeySource = null;
+            }
+            if (_trayMenuWindow != null)
+            {
+                try { _trayMenuWindow.SafeClose(); } catch { }
+                _trayMenuWindow = null;
             }
             if (_trayIcon != null)
             {
@@ -435,13 +462,9 @@ namespace DesktopMemo
 
         public void RefreshAllViews()
         {
-            if (_dashboardWindow != null && _dashboardWindow.IsVisible)
+            if (_dashboardWindow != null)
             {
-                _dashboardWindow.ApplyThemeAndRefreshAll();
-            }
-            else if (_dashboardWindow != null)
-            {
-                _dashboardWindow.RefreshTaskViews();
+                _dashboardWindow.RefreshDataViews();
             }
 
             foreach (StickyNoteWindow w in _stickyWindows.Values)
@@ -816,6 +839,47 @@ namespace DesktopMemo
             RefreshAllViews();
         }
 
+        private void RegisterUndo(string label, Action undoCallback, bool showFallbackToast)
+        {
+            _lastUndoLabel = label ?? "已执行操作";
+            _lastUndoCallback = undoCallback;
+
+            if (_dashboardWindow != null && _dashboardWindow.IsVisible)
+            {
+                CloseUndoToast();
+                Action<string> handler = UndoAvailable;
+                if (handler != null) handler(_lastUndoLabel);
+            }
+            else if (showFallbackToast)
+            {
+                ShowUnifiedUndoToast(_lastUndoLabel);
+            }
+        }
+
+        public void UndoLastAction()
+        {
+            Action cb = _lastUndoCallback;
+            _lastUndoCallback = null;
+            _lastUndoLabel = "";
+            CloseUndoToast();
+            if (_dashboardWindow != null) _dashboardWindow.HideInWindowUndoPill();
+            if (cb != null) cb();
+        }
+
+        private void ShowUnifiedUndoToast(string label)
+        {
+            CloseUndoToast();
+            var toast = new UndoToastWindow(label, Config.PanelTheme, true);
+            toast.UndoClicked += delegate { UndoLastAction(); };
+            toast.Closed += delegate
+            {
+                if (_undoToast == toast) _undoToast = null;
+            };
+            _undoToast = toast;
+            toast.Show();
+            toast.PositionBottomRight();
+        }
+
         public void CompleteParcelWithUndo(string parcelId, bool showToast)
         {
             if (Data.Parcels == null) return;
@@ -829,10 +893,7 @@ namespace DesktopMemo
             hit.UpdatedAtIso = NowUtcIso();
             SaveDataMarkSelf();
             RefreshAllViews();
-            if (showToast)
-            {
-                ShowParcelUndoToast("已取走「" + hit.Code + "」");
-            }
+            RegisterUndo("已取走「" + hit.Code + "」", delegate { UndoLastParcelAction(); }, showToast);
         }
 
         public void RestoreParcel(string parcelId)
@@ -866,10 +927,7 @@ namespace DesktopMemo
             Data.Parcels.RemoveAll(p => p != null && p.Completed);
             SaveDataMarkSelf();
             RefreshAllViews();
-            if (showToast)
-            {
-                ShowParcelUndoToast(string.Format("已清空 {0} 条已取记录", done.Count));
-            }
+            RegisterUndo(string.Format("已清空 {0} 条已取记录", done.Count), delegate { UndoLastParcelAction(); }, showToast);
         }
 
         public void UndoLastParcelAction()
@@ -949,11 +1007,40 @@ namespace DesktopMemo
         {
             MemoTask task = Data.Tasks.FirstOrDefault(t => t.Id == taskId);
             if (task == null) return;
+            bool wasCompleted = task.Completed;
             task.Completed = completed;
             task.CompletedAtIso = completed ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") : "";
             task.UpdatedAtIso = NowUtcIso();
             SaveDataMarkSelf();
             RefreshAllViews();
+            if (completed && !wasCompleted)
+            {
+                string shortTitle = string.IsNullOrWhiteSpace(task.Title) ? "待办" : task.Title.Trim();
+                if (shortTitle.Length > 14) shortTitle = shortTitle.Substring(0, 14) + "…";
+                string capId = task.Id;
+                RegisterUndo("已完成「" + shortTitle + "」", delegate { RestoreTaskIncomplete(capId); }, true);
+            }
+        }
+
+        private void RestoreTaskIncomplete(string taskId)
+        {
+            MemoTask task = Data.Tasks.FirstOrDefault(t => t.Id == taskId);
+            if (task == null) return;
+            task.Completed = false;
+            task.CompletedAtIso = "";
+            task.UpdatedAtIso = NowUtcIso();
+            SaveDataMarkSelf();
+            RefreshAllViews();
+        }
+
+        public void SaveTaskEdits(MemoTask task, bool refreshViews)
+        {
+            if (task == null) return;
+            task.Quadrant = MemoTask.NormalizeQuadrant(task.Quadrant);
+            task.UpdatedAtIso = NowUtcIso();
+            SaveDataMarkSelf();
+            _reminderService.CheckDueReminders();
+            if (refreshViews) RefreshAllViews();
         }
 
         public void MoveTaskQuadrant(string taskId, int quadrant)
@@ -968,17 +1055,7 @@ namespace DesktopMemo
 
         public void RequestDeleteTask(string taskId, Window owner)
         {
-            MemoTask task = Data.Tasks.FirstOrDefault(t => t.Id == taskId);
-            if (task == null) return;
-            string title = string.IsNullOrWhiteSpace(task.Title) ? "未命名日程" : task.Title;
-            string msg = "确定要删除日程「" + title + "」吗？";
-            MessageBoxResult res = (owner != null && owner.IsVisible)
-                ? MessageBox.Show(owner, msg, "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question)
-                : MessageBox.Show(msg, "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (res == MessageBoxResult.Yes)
-            {
-                DeleteTaskWithUndo(taskId, true);
-            }
+            DeleteTaskWithUndo(taskId, true);
         }
 
         public void DeleteTask(string taskId)
@@ -995,14 +1072,13 @@ namespace DesktopMemo
             _lastDeletedIndex = idx;
             _deletedTaskIds[_lastDeletedTask.Id] = GetUtcUnixMs();
             _revivedTaskIds.Remove(_lastDeletedTask.Id);
+            string shortTitle = string.IsNullOrWhiteSpace(_lastDeletedTask.Title) ? "未命名日程" : _lastDeletedTask.Title.Trim();
+            if (shortTitle.Length > 14) shortTitle = shortTitle.Substring(0, 14) + "…";
             Data.Tasks.RemoveAt(idx);
             SaveDataMarkSelf();
             RefreshAllViews();
 
-            if (showToast)
-            {
-                ShowUndoToast(_lastDeletedTask.Title);
-            }
+            RegisterUndo("已删除「" + shortTitle + "」", delegate { UndoLastDeletedTask(); }, showToast);
         }
 
         public void UndoLastDeletedTask()
@@ -1052,12 +1128,37 @@ namespace DesktopMemo
 
         public void ClearCompletedTasks()
         {
-            int removed = Data.Tasks.RemoveAll(t => t.Completed);
-            if (removed > 0)
+            List<MemoTask> done = Data.Tasks.Where(t => t != null && t.Completed).ToList();
+            if (done.Count == 0) return;
+            _lastClearedTasks = done;
+            long nowMs = GetUtcUnixMs();
+            for (int i = 0; i < done.Count; i++)
             {
+                _deletedTaskIds[done[i].Id] = nowMs;
+                _revivedTaskIds.Remove(done[i].Id);
+            }
+            Data.Tasks.RemoveAll(t => t != null && t.Completed);
+            SaveDataMarkSelf();
+            RefreshAllViews();
+            RegisterUndo(string.Format("已清理 {0} 条已完成待办", done.Count), delegate
+            {
+                if (_lastClearedTasks == null || _lastClearedTasks.Count == 0) return;
+                string bumpIso = NowUtcIso();
+                for (int i = 0; i < _lastClearedTasks.Count; i++)
+                {
+                    MemoTask t = _lastClearedTasks[i];
+                    t.UpdatedAtIso = bumpIso;
+                    _deletedTaskIds.Remove(t.Id);
+                    _revivedTaskIds.Add(t.Id);
+                    if (!Data.Tasks.Any(x => x.Id == t.Id))
+                    {
+                        Data.Tasks.Add(t);
+                    }
+                }
+                _lastClearedTasks = new List<MemoTask>();
                 SaveDataMarkSelf();
                 RefreshAllViews();
-            }
+            }, true);
         }
 
         public bool OpenNewTaskDialog(MemoTask template, Window owner)
@@ -1132,6 +1233,62 @@ namespace DesktopMemo
             foreach (StickyNoteWindow w in _stickyWindows.Values)
             {
                 w.ApplyThemeAndContent();
+            }
+        }
+
+        public List<Rect> GetOtherStickyWindowRects(string excludeNoteId)
+        {
+            var rects = new List<Rect>();
+            foreach (KeyValuePair<string, StickyNoteWindow> kv in _stickyWindows)
+            {
+                if (string.Equals(kv.Key, excludeNoteId, StringComparison.Ordinal)) continue;
+                StickyNoteWindow w = kv.Value;
+                if (w != null && w.IsVisible && w.ActualWidth > 0 && w.ActualHeight > 0)
+                {
+                    rects.Add(new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight));
+                }
+            }
+            return rects;
+        }
+
+        public void OpenOrFocusParcelsStickyNote()
+        {
+            StickyNote existing = Data.StickyNotes.FirstOrDefault(n => n.FilterMode == "parcels");
+            if (existing != null)
+            {
+                existing.Visible = true;
+                if (Config.DisplayMode == "panel") Config.DisplayMode = "both";
+                _allHiddenByUser = false;
+                SaveDataMarkSelf();
+                ApplyDisplayModeVisibility();
+                StickyNoteWindow win;
+                if (_stickyWindows.TryGetValue(existing.Id, out win))
+                {
+                    win.ApplyThemeAndContent();
+                    try { win.Activate(); } catch { }
+                }
+            }
+            else
+            {
+                int offset = Data.StickyNotes.Count * 28;
+                var note = new StickyNote
+                {
+                    Title = "取件盒",
+                    FilterMode = "parcels",
+                    ShowScratchpad = false,
+                    Theme = Config.PanelTheme,
+                    Left = Math.Max(40, 120 + offset),
+                    Top = Math.Max(40, 120 + offset),
+                    Width = 310,
+                    Height = 340,
+                    Visible = true
+                };
+                if (Config.DisplayMode == "panel") Config.DisplayMode = "both";
+                _allHiddenByUser = false;
+                Data.StickyNotes.Add(note);
+                SaveDataMarkSelf();
+                ApplyDisplayModeVisibility();
+                RefreshAllViews();
             }
         }
 
@@ -1268,7 +1425,6 @@ namespace DesktopMemo
             if (ok)
             {
                 Config.AutoStart = enabled;
-                if (_trayAutoStartItem != null) _trayAutoStartItem.Checked = enabled;
                 ScheduleConfigSave();
             }
             return ok;
@@ -1283,38 +1439,7 @@ namespace DesktopMemo
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法打开数据目录：" + ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        public void LaunchLocalWebServerAndOpenBrowser()
-        {
-            try
-            {
-                Storage.SaveConfig(Config);
-                string srvExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DesktopMemoServer.exe");
-                if (!File.Exists(srvExe))
-                {
-                    MessageBox.Show("未找到 DesktopMemoServer.exe，请先运行 build.bat 编译。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-                int port = Config.ServerPort > 0 ? Config.ServerPort : 8765;
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = srvExe,
-                    Arguments = "--port=" + port,
-                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
-                    UseShellExecute = true
-                });
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "http://127.0.0.1:" + port + "/",
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("启动本地网页后端失败：" + ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                GlassControlStyles.ShowNoticeDialog(_dashboardWindow, "提示", "无法打开数据目录：" + ex.Message, ThemeService.GetPalette(Config.PanelTheme, 0.98), ThemeService.GetScaleMetrics(Config.UiScale, Config.PanelFontSize), true);
             }
         }
 
@@ -1591,85 +1716,65 @@ namespace DesktopMemo
             _trayIcon.Icon = ThemeService.CreateAppTrayIcon();
             _trayIcon.Text = "桌面备忘录 " + AppMeta.VersionTag + " (双击呼出面板)";
             _trayIcon.Visible = true;
+            _trayIcon.ContextMenuStrip = null;
             _trayIcon.DoubleClick += delegate { ShowDashboardWindow(); };
-            RebuildTrayMenu();
+            _trayIcon.MouseUp += delegate(object s, WinForms.MouseEventArgs e)
+            {
+                if (e.Button == WinForms.MouseButtons.Right)
+                {
+                    ShowTrayContextMenu();
+                }
+            };
+        }
+
+        public void ShowTrayContextMenu()
+        {
+            if (_trayMenuWindow != null)
+            {
+                _trayMenuWindow.SafeClose();
+                _trayMenuWindow = null;
+                _lastTrayMenuClosedUtc = DateTime.UtcNow;
+                return;
+            }
+            if ((DateTime.UtcNow - _lastTrayMenuClosedUtc).TotalMilliseconds < 240)
+            {
+                return;
+            }
+            var menu = new TrayMenuWindow(this);
+            menu.Closed += delegate
+            {
+                _lastTrayMenuClosedUtc = DateTime.UtcNow;
+                if (_trayMenuWindow == menu) _trayMenuWindow = null;
+            };
+            _trayMenuWindow = menu;
+            menu.ShowAtCursor();
+        }
+
+        public void OpenSpotlightCaptureWindow()
+        {
+            if (_spotlightWindow != null && _spotlightWindow.IsVisible)
+            {
+                _spotlightWindow.SafeClose();
+                _spotlightWindow = null;
+                return;
+            }
+            var win = new SpotlightCaptureWindow(this);
+            win.Closed += delegate
+            {
+                if (_spotlightWindow == win) _spotlightWindow = null;
+            };
+            _spotlightWindow = win;
+            win.Show();
+            try { win.Activate(); } catch { }
         }
 
         public void RebuildTrayMenu()
         {
-            if (_trayIcon == null) return;
-            var menu = new WinForms.ContextMenuStrip();
-            menu.Items.Add(FormatMenuLabel("打开主面板", Config.HotkeyShowPanel), null, delegate { ShowDashboardWindow(); });
-            menu.Items.Add(FormatMenuLabel("新建日程", Config.HotkeyNewTask), null, delegate { OpenNewTaskDialog(new MemoTask(), _dashboardWindow); });
-            menu.Items.Add(FormatMenuLabel("新建独立便签", Config.HotkeyNewSticky), null, delegate { CreateNewStickyNote("custom", false); });
-            if (Config.VoiceMemoEnabled)
+            if (_trayMenuWindow != null)
             {
-                menu.Items.Add(FormatMenuLabel("🎙 语音快捷备忘", Config.HotkeyVoiceMemo), null, delegate { ToggleOrStartVoiceMemoFromMenu(); });
+                _trayMenuWindow.SafeClose();
+                _trayMenuWindow = null;
             }
-            if (Config.MisEnabled)
-            {
-                menu.Items.Add("📅 打开课表便签", null, delegate { OpenOrFocusTimetableStickyNote(); });
-            }
-            menu.Items.Add("💬 AI 文本 / 识图提取", null, delegate { OpenChatExtractDialog("", _dashboardWindow); });
-            menu.Items.Add("✨ AI 智能排序", null, delegate
-            {
-                ShowDashboardWindow();
-                _dashboardWindow.TriggerAiSortFromOutside();
-            });
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-
-            var modeMenu = new WinForms.ToolStripMenuItem("桌面展示模式");
-            modeMenu.DropDownItems.Add("大面板模式", null, delegate { SetDisplayMode("panel"); });
-            modeMenu.DropDownItems.Add("独立便利贴模式", null, delegate { SetDisplayMode("sticky"); });
-            modeMenu.DropDownItems.Add("混合共存模式", null, delegate { SetDisplayMode("both"); });
-            menu.Items.Add(modeMenu);
-
-            menu.Items.Add(FormatMenuLabel("显示 / 隐藏全部", Config.HotkeyToggleAll), null, delegate { ToggleShowHideAll(); });
-            menu.Items.Add("全部贴在桌面", null, delegate { SetAllPinToDesktop(); });
-            menu.Items.Add("锁定全部独立便签", null, delegate { SetAllStickiesLocked(true); });
-            menu.Items.Add("解锁全部独立便签", null, delegate { SetAllStickiesLocked(false); });
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-
-            _trayAutoStartItem = new WinForms.ToolStripMenuItem("Windows 开机自动启动");
-            _trayAutoStartItem.CheckOnClick = false;
-            _trayAutoStartItem.Checked = Win32Native.IsAutoStartEnabled();
-            _trayAutoStartItem.Click += delegate
-            {
-                bool target = !_trayAutoStartItem.Checked;
-                string err;
-                if (!SetAutoStart(target, out err))
-                {
-                    MessageBox.Show("设置开机自启失败：" + err, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                else if (_dashboardWindow != null && _dashboardWindow.IsVisible)
-                {
-                    _dashboardWindow.ApplyThemeAndRefreshAll();
-                }
-            };
-            menu.Items.Add(_trayAutoStartItem);
-
-            menu.Items.Add("启动本地网页后端", null, delegate { LaunchLocalWebServerAndOpenBrowser(); });
-            menu.Items.Add("检查软件更新", null, async delegate
-            {
-                await CheckForUpdatesAndPromptAsync(true);
-            });
-            menu.Items.Add("打开便携数据目录", null, delegate { OpenDataDirectory(); });
-            menu.Items.Add("立即备份数据", null, delegate
-            {
-                string path = Storage.CreateBackup();
-                if (!string.IsNullOrEmpty(path))
-                {
-                    _trayIcon.ShowBalloonTip(2500, "桌面备忘录", "已备份到：" + path, WinForms.ToolTipIcon.Info);
-                }
-            });
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-            menu.Items.Add("退出桌面备忘录", null, delegate
-            {
-                Shutdown();
-                Application.Current.Shutdown();
-            });
-
-            _trayIcon.ContextMenuStrip = menu;
         }
 
         private static string FormatMenuLabel(string label, string hotkey)
@@ -1778,7 +1883,7 @@ namespace DesktopMemo
                 int id = wParam.ToInt32();
                 if (id == HotkeyNewTask)
                 {
-                    OpenNewTaskDialog(new MemoTask(), _dashboardWindow);
+                    OpenSpotlightCaptureWindow();
                     handled = true;
                 }
                 else if (id == HotkeyToggleAll)
@@ -1805,7 +1910,7 @@ namespace DesktopMemo
             return IntPtr.Zero;
         }
 
-        private void ToggleOrStartVoiceMemoFromMenu()
+        public void ToggleOrStartVoiceMemoFromMenu()
         {
             if (!EnsureAiConfiguredForVoice()) return;
             if (_isVoiceProcessing) return;
@@ -1841,6 +1946,11 @@ namespace DesktopMemo
         private bool EnsureAiConfiguredForVoice()
         {
             if (!string.IsNullOrWhiteSpace(Config.AiApiKey)) return true;
+            if (_trayMenuWindow != null)
+            {
+                try { _trayMenuWindow.SafeClose(); } catch { }
+                _trayMenuWindow = null;
+            }
             if (_trayIcon != null)
             {
                 _trayIcon.ShowBalloonTip(3000, "需要先配置 AI", "语音快捷备忘需要先在「AI 与设置」中配置 DeepSeek API Key。", WinForms.ToolTipIcon.Warning);
@@ -1859,13 +1969,18 @@ namespace DesktopMemo
             if (!rec.Start(out err))
             {
                 rec.Dispose();
-                if (_trayIcon != null)
+                if (_trayMenuWindow != null)
+            {
+                try { _trayMenuWindow.SafeClose(); } catch { }
+                _trayMenuWindow = null;
+            }
+            if (_trayIcon != null)
                 {
                     _trayIcon.ShowBalloonTip(3500, "无法启动录音", err, WinForms.ToolTipIcon.Error);
                 }
                 else
                 {
-                    MessageBox.Show(err, "语音备忘", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    GlassControlStyles.ShowNoticeDialog(_dashboardWindow, "语音备忘", err, ThemeService.GetPalette(Config.PanelTheme, 0.98), ThemeService.GetScaleMetrics(Config.UiScale, Config.PanelFontSize), true);
                 }
                 return;
             }
@@ -1955,7 +2070,12 @@ namespace DesktopMemo
                 if (!tr.Success)
                 {
                     CleanupVoiceSession(false);
-                    if (_trayIcon != null)
+                    if (_trayMenuWindow != null)
+            {
+                try { _trayMenuWindow.SafeClose(); } catch { }
+                _trayMenuWindow = null;
+            }
+            if (_trayIcon != null)
                     {
                         _trayIcon.ShowBalloonTip(4000, "语音转文字失败", tr.ErrorMessage, WinForms.ToolTipIcon.Warning);
                     }
@@ -2020,7 +2140,12 @@ namespace DesktopMemo
             catch (Exception ex)
             {
                 CleanupVoiceSession(false);
-                if (_trayIcon != null)
+                if (_trayMenuWindow != null)
+            {
+                try { _trayMenuWindow.SafeClose(); } catch { }
+                _trayMenuWindow = null;
+            }
+            if (_trayIcon != null)
                 {
                     _trayIcon.ShowBalloonTip(4000, "语音处理异常", ex.Message, WinForms.ToolTipIcon.Warning);
                 }
@@ -2300,7 +2425,7 @@ namespace DesktopMemo
             {
                 if (isManual)
                 {
-                    MessageBox.Show("检查更新失败：" + res.ErrorMessage, "检查软件更新", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    GlassControlStyles.ShowNoticeDialog(_dashboardWindow, "检查软件更新", "检查更新失败：" + res.ErrorMessage, ThemeService.GetPalette(Config.PanelTheme, 0.98), ThemeService.GetScaleMetrics(Config.UiScale, Config.PanelFontSize), true);
                 }
                 return "⚠ 检查更新失败：" + res.ErrorMessage;
             }
@@ -2309,11 +2434,13 @@ namespace DesktopMemo
             {
                 if (isManual)
                 {
-                    MessageBox.Show(
-                        string.Format("当前版本 {0} 已与服务器最新版本 ({1}) 一致，无需更新。", AppMeta.VersionTag, res.LatestVersion),
+                    GlassControlStyles.ShowNoticeDialog(
+                        _dashboardWindow,
                         "已是最新版本",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
+                        string.Format("当前版本 {0} 已与服务器最新版本 ({1}) 一致，无需更新。", AppMeta.VersionTag, res.LatestVersion),
+                        ThemeService.GetPalette(Config.PanelTheme, 0.98),
+                        ThemeService.GetScaleMetrics(Config.UiScale, Config.PanelFontSize),
+                        false);
                 }
                 return string.Format("✓ 当前已是最新版本 ({0})", AppMeta.VersionTag);
             }

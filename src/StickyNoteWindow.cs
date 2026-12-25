@@ -31,6 +31,7 @@ namespace DesktopMemo
         private Border _shadowBackdrop;
         private Border _outerCard;
         private Border _headerBar;
+        private StackPanel _headerBtnRow;
         private TextBox _titleEditBox;
         private Border _modeBadgeBorder;
         private TextBlock _modeBadge;
@@ -41,6 +42,7 @@ namespace DesktopMemo
         private Button _hideBtn;
         private Popup _settingsPopup;
         private Grid _bodyGrid;
+        private Grid _quickAddRow;
         private TextBox _scratchpadBox;
         private Border _scratchpadContainer;
         private TextBlock _scratchpadPlaceholder;
@@ -49,6 +51,7 @@ namespace DesktopMemo
         private ComboBox _quickDdlBox;
         private Button _quickAddBtn;
         private TextBlock _emptyHint;
+        private double _expandedHeight = 360;
 
         public string NoteId { get { return _note.Id; } }
 
@@ -76,11 +79,22 @@ namespace DesktopMemo
             Top = top;
             Width = width;
             Height = height;
+            _expandedHeight = height >= 160 ? height : 360;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
 
             BuildUi();
             ApplyThemeAndContent();
+            if (_note.Collapsed) ApplyWindowShadeVisual(true);
+
+            MouseEnter += delegate { SetHeaderButtonsVisible(true); };
+            MouseLeave += delegate
+            {
+                if (_settingsPopup == null || !_settingsPopup.IsOpen)
+                {
+                    SetHeaderButtonsVisible(false);
+                }
+            };
 
             SourceInitialized += OnSourceInitialized;
             LocationChanged += OnGeometryChanged;
@@ -189,12 +203,125 @@ namespace DesktopMemo
             if (_isInitializing) return;
             _note.Left = Left;
             _note.Top = Top;
-            if (ActualWidth >= 240 && ActualHeight >= 160)
+            if (!_note.Collapsed && ActualWidth >= 240 && ActualHeight >= 160)
             {
                 _note.Width = Width;
                 _note.Height = Height;
+                _expandedHeight = Height;
             }
             _controller.ScheduleSave();
+        }
+
+        public void ToggleWindowShade()
+        {
+            _note.Collapsed = !_note.Collapsed;
+            ApplyWindowShadeVisual(_note.Collapsed);
+            _controller.ScheduleSave();
+        }
+
+        private void ApplyWindowShadeVisual(bool collapsed)
+        {
+            if (_bodyGrid == null || _headerBar == null) return;
+            if (collapsed)
+            {
+                if (ActualHeight >= 160) _expandedHeight = ActualHeight;
+                _bodyGrid.Visibility = Visibility.Collapsed;
+                MinHeight = 40;
+                Height = 44;
+                _headerBar.CornerRadius = new CornerRadius(13);
+                _headerBar.BorderThickness = new Thickness(0);
+            }
+            else
+            {
+                _bodyGrid.Visibility = Visibility.Visible;
+                MinHeight = 160;
+                Height = Math.Max(220, _expandedHeight);
+                _headerBar.CornerRadius = new CornerRadius(13, 13, 0, 0);
+                _headerBar.BorderThickness = new Thickness(0, 0, 0, 1);
+            }
+        }
+
+        private void SetHeaderButtonsVisible(bool visible)
+        {
+            if (_headerBtnRow == null) return;
+            double target = visible ? 1.0 : 0.0;
+            if (PresentationSource.FromVisual(_headerBtnRow) == null)
+            {
+                _headerBtnRow.Opacity = target;
+                return;
+            }
+            var anim = new System.Windows.Media.Animation.DoubleAnimation(
+                target,
+                new Duration(TimeSpan.FromMilliseconds(visible ? 100 : 140)))
+            {
+                EasingFunction = SpringAnimationHelper.CreateIosFluid()
+            };
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(anim, SpringAnimationHelper.TargetFrameRate);
+            _headerBtnRow.BeginAnimation(UIElement.OpacityProperty, anim);
+        }
+
+        public static Point ComputeMagneticSnapPosition(Rect moving, Rect workArea, List<Rect> otherStickies, double threshold)
+        {
+            double x = moving.Left;
+            double y = moving.Top;
+            double w = moving.Width;
+            double h = moving.Height;
+            double bestDx = threshold + 1.0;
+            double bestDy = threshold + 1.0;
+
+            Action<double> tryX = delegate(double candidateX)
+            {
+                double dx = Math.Abs(candidateX - moving.Left);
+                if (dx <= threshold && dx < bestDx)
+                {
+                    bestDx = dx;
+                    x = candidateX;
+                }
+            };
+            Action<double> tryY = delegate(double candidateY)
+            {
+                double dy = Math.Abs(candidateY - moving.Top);
+                if (dy <= threshold && dy < bestDy)
+                {
+                    bestDy = dy;
+                    y = candidateY;
+                }
+            };
+
+            // Screen work-area edges
+            tryX(workArea.Left);
+            tryX(workArea.Right - w);
+            tryY(workArea.Top);
+            tryY(workArea.Bottom - h);
+
+            // Sibling sticky edges (dock side-by-side or align)
+            if (otherStickies != null)
+            {
+                for (int i = 0; i < otherStickies.Count; i++)
+                {
+                    Rect r = otherStickies[i];
+                    tryX(r.Left);
+                    tryX(r.Right + 6);
+                    tryX(r.Left - w - 6);
+                    tryX(r.Right - w);
+                    tryY(r.Top);
+                    tryY(r.Bottom + 6);
+                    tryY(r.Top - h - 6);
+                    tryY(r.Bottom - h);
+                }
+            }
+            return new Point(x, y);
+        }
+
+        private void ApplyMagneticSnapAfterDrag()
+        {
+            if (ActualWidth <= 0 || ActualHeight <= 0) return;
+            Rect moving = new Rect(Left, Top, ActualWidth, ActualHeight);
+            Rect wa = SystemParameters.WorkArea;
+            List<Rect> others = _controller.GetOtherStickyWindowRects(_note.Id);
+            Point snapped = ComputeMagneticSnapPosition(moving, wa, others, 10.0);
+            if (Math.Abs(snapped.X - Left) > 0.5) Left = snapped.X;
+            if (Math.Abs(snapped.Y - Top) > 0.5) Top = snapped.Y;
         }
 
         private void OnPreviewMouseWheelZoom(object sender, MouseWheelEventArgs e)
@@ -250,9 +377,20 @@ namespace DesktopMemo
             _headerBar.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
             {
                 if (e.Source == _titleEditBox) return;
+                if (e.ClickCount == 2)
+                {
+                    ToggleWindowShade();
+                    e.Handled = true;
+                    return;
+                }
                 if (e.ButtonState == MouseButtonState.Pressed && !_note.Locked)
                 {
-                    try { DragMove(); } catch { }
+                    try
+                    {
+                        DragMove();
+                        ApplyMagneticSnapAfterDrag();
+                    }
+                    catch { }
                 }
             };
 
@@ -296,16 +434,17 @@ namespace DesktopMemo
             Grid.SetColumn(_modeBadgeBorder, 1);
             headerGrid.Children.Add(_modeBadgeBorder);
 
-            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.0 };
+            _headerBtnRow = btnRow;
 
-            _chatExtractBtn = MakeHeaderButton("💬", "AI 识别微信聊天 / 通知文本并提取任务");
+            _chatExtractBtn = MakeHeaderButton("", "AI 识别微信聊天 / 通知文本并提取任务");
             _chatExtractBtn.Click += delegate
             {
                 string noteTarget = _note.FilterMode == "custom" ? _note.Id : "";
                 _controller.OpenChatExtractDialog(noteTarget, this);
             };
 
-            _pinBtn = MakeHeaderButton("📌", "切换：贴在桌面 / 置顶悬浮 / 普通窗口");
+            _pinBtn = MakeHeaderButton("", "切换：贴在桌面 / 置顶悬浮 / 普通窗口");
             _pinBtn.Click += delegate
             {
                 _note.PinMode = Win32Native.CyclePinMode(_note.PinMode);
@@ -313,7 +452,7 @@ namespace DesktopMemo
                 _controller.ScheduleSave();
             };
 
-            _lockBtn = MakeHeaderButton("🔓", "锁定/解锁位置与大小");
+            _lockBtn = MakeHeaderButton("", "锁定/解锁位置与大小");
             _lockBtn.Click += delegate
             {
                 _note.Locked = !_note.Locked;
@@ -321,10 +460,10 @@ namespace DesktopMemo
                 _controller.ScheduleSave();
             };
 
-            _settingsBtn = MakeHeaderButton("⚙", "配色、透明度、显示随手记区与设置");
+            _settingsBtn = MakeHeaderButton("", "配色、透明度、显示随手记区与设置");
             _settingsBtn.Click += delegate { OpenSettingsPopup(); };
 
-            _hideBtn = MakeHeaderButton("—", "隐藏此便签（可在主面板「独立便利贴」或系统托盘重新显示）");
+            _hideBtn = MakeHeaderButton("", "隐藏此便签（可在主面板「桌面便签」或系统托盘重新显示）");
             _hideBtn.Click += delegate { _controller.SetStickyNoteVisible(_note.Id, false); };
 
             btnRow.Children.Add(_chatExtractBtn);
@@ -395,7 +534,7 @@ namespace DesktopMemo
             _tasksPanel = new StackPanel();
             _emptyHint = new TextBlock
             {
-                Text = "暂无待办，在下方输入按 Enter 添加，或点右上角 💬 用 AI 提取聊天任务",
+                Text = "暂无待办，在下方输入按 Enter 添加，或点右上角 AI 按钮提取聊天任务",
                 FontFamily = ThemeService.AppFontFamily,
                 Margin = new Thickness(4, 12, 4, 8),
                 TextWrapping = TextWrapping.Wrap
@@ -408,6 +547,7 @@ namespace DesktopMemo
 
             // Bottom quick add
             var quickRow = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            _quickAddRow = quickRow;
             quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -443,7 +583,7 @@ namespace DesktopMemo
             quickRow.Children.Add(_quickDdlBox);
 
             _quickAddBtn = GlassControlStyles.CreateGlassButton("+",
-                ThemeService.BrushFromHex("#2563EB"), Brushes.White, null, 13, new Thickness(10, 3, 10, 3), 8);
+                Brushes.Gray, Brushes.White, null, 13, new Thickness(10, 3, 10, 3), 8);
             _quickAddBtn.ToolTip = "添加到列表";
             _quickAddBtn.Click += delegate { AddQuickTaskFromNote(); };
             Grid.SetColumn(_quickAddBtn, 2);
@@ -499,10 +639,25 @@ namespace DesktopMemo
 
         private void UpdatePinAndLockButtons()
         {
-            _pinBtn.Content = _note.PinMode == "topmost" ? "📍" : (_note.PinMode == "normal" ? "🗔" : "📌");
+            ThemePalette pal = ThemeService.GetPalette(_note.Theme, _note.Opacity);
+            string pinIcon = _note.PinMode == "topmost" ? "pin_top" : (_note.PinMode == "normal" ? "window" : "pin");
+            _pinBtn.Content = Icons.Make(pinIcon, 13.5, _note.PinMode == "desktop" ? pal.TextSecondary : pal.AccentBg);
             _pinBtn.ToolTip = "当前：" + Win32Native.GetPinModeLabel(_note.PinMode) + "（点击切换）";
-            _lockBtn.Content = _note.Locked ? "🔒" : "🔓";
+            _lockBtn.Content = Icons.Make(_note.Locked ? "lock" : "unlock", 13.5, _note.Locked ? pal.AccentBg : pal.TextSecondary);
             _lockBtn.ToolTip = _note.Locked ? "已锁定位置与大小（点击解锁）" : "未锁定（点击锁定防止误拖）";
+        }
+
+        public void ApplyLiveOpacity(double opacity)
+        {
+            _note.Opacity = Math.Max(0.55, Math.Min(1.00, opacity));
+            ThemePalette livePal = ThemeService.GetPalette(_note.Theme, _note.Opacity);
+            if (_shadowBackdrop != null)
+            {
+                byte shadowAlpha = (byte)Math.Max(20, (int)Math.Round(livePal.Opacity * 85.0));
+                _shadowBackdrop.Background = ThemeService.BrushFromHexAlpha(livePal.CardBgHex, shadowAlpha);
+            }
+            if (_outerCard != null) _outerCard.Background = livePal.CardBg;
+            if (_headerBar != null) _headerBar.Background = livePal.HeaderBg;
         }
 
         public void ApplyThemeAndContent()
@@ -527,7 +682,11 @@ namespace DesktopMemo
                 }
             }
 
-            if (_shadowBackdrop != null) _shadowBackdrop.Background = pal.CardBg;
+            if (_shadowBackdrop != null)
+            {
+                byte shadowAlpha = (byte)Math.Max(20, (int)Math.Round(pal.Opacity * 85.0));
+                _shadowBackdrop.Background = ThemeService.BrushFromHexAlpha(pal.CardBgHex, shadowAlpha);
+            }
             _outerCard.Background = pal.CardBg;
             _outerCard.BorderBrush = pal.Border;
             _headerBar.Background = pal.HeaderBg;
@@ -581,8 +740,11 @@ namespace DesktopMemo
             _emptyHint.Foreground = pal.TextSecondary;
 
             _chatExtractBtn.Foreground = pal.TextPrimary;
+            _chatExtractBtn.Content = Icons.Make("sparkles", 13.5, pal.TextSecondary);
             _pinBtn.Foreground = pal.TextPrimary;
             _lockBtn.Foreground = pal.TextPrimary;
+            _settingsBtn.Content = Icons.Make("settings", 13.5, pal.TextSecondary);
+            _hideBtn.Content = Icons.Make("minus", 13.5, pal.TextSecondary);
             _settingsBtn.Foreground = pal.TextPrimary;
             if (_hideBtn != null) _hideBtn.Foreground = pal.TextPrimary;
 
@@ -597,6 +759,20 @@ namespace DesktopMemo
             _tasksPanel.Children.Clear();
 
             DateTime now = DateTime.Now;
+            bool isParcels = _note.FilterMode == "parcels";
+            if (_quickAddRow != null)
+            {
+                _quickAddRow.Visibility = isParcels ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (isParcels)
+            {
+                int parcelCount = RenderParcelsInSticky(pal, scale);
+                _emptyHint.Text = "暂无待取快递，可在主面板「取件盒」录入取件码";
+                _emptyHint.Visibility = parcelCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
+
+            _emptyHint.Text = "暂无待办，在下方输入按 Enter 添加，或点右上角 AI 按钮提取聊天任务";
             int courseCount = 0;
             if (_note.FilterMode == "timetable")
             {
@@ -613,6 +789,88 @@ namespace DesktopMemo
                 MemoTask task = list[i];
                 _tasksPanel.Children.Add(BuildTaskRow(task, pal, scale, now));
             }
+        }
+
+        private int RenderParcelsInSticky(ThemePalette pal, UiScaleMetrics scale)
+        {
+            List<ParcelItem> all = (_controller.Data != null && _controller.Data.Parcels != null)
+                ? _controller.Data.Parcels
+                : new List<ParcelItem>();
+            List<ParcelItem> active = all.Where(p => p != null && !p.Completed && !string.IsNullOrWhiteSpace(p.Code)).ToList();
+
+            for (int i = 0; i < active.Count; i++)
+            {
+                ParcelItem p = active[i];
+                var card = new Border
+                {
+                    Background = pal.SurfaceBg,
+                    BorderBrush = pal.Border,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(9),
+                    Margin = new Thickness(0, 0, 0, 6),
+                    ClipToBounds = true
+                };
+                var shell = new Grid();
+                shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3.5) });
+                shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var accent = new Border { Background = ThemeService.BrushFromHex("#C59B6D") };
+                Grid.SetColumn(accent, 0);
+                shell.Children.Add(accent);
+
+                var inner = new DockPanel { Margin = new Thickness(10, 7, 8, 7) };
+                ParcelItem capP = p;
+                var doneBtn = GlassControlStyles.CreateIconButton(
+                    Icons.MakeIconText("check", "已取", pal.TextPrimary, 11.5, 11, 3),
+                    pal.HoverBg, pal.TextPrimary, pal.Border, new Thickness(8, 3, 9, 3), 10);
+                doneBtn.VerticalAlignment = VerticalAlignment.Center;
+                doneBtn.Click += delegate
+                {
+                    SlashEffectAdorner.PlaySlashAndCollapse(
+                        card,
+                        Color.FromRgb(197, 155, 109),
+                        _controller.Config.EnableSlashAnimation,
+                        delegate { _controller.CompleteParcelWithUndo(capP.Id, true); });
+                };
+                DockPanel.SetDock(doneBtn, Dock.Right);
+                inner.Children.Add(doneBtn);
+
+                var info = new StackPanel();
+                var codeTb = new TextBlock
+                {
+                    Text = p.Code,
+                    FontFamily = ThemeService.AppFontFamily,
+                    FontSize = 18,
+                    FontWeight = FontWeights.ExtraBold,
+                    Foreground = pal.TextPrimary,
+                    Cursor = Cursors.Hand,
+                    ToolTip = "点击复制取件码"
+                };
+                codeTb.MouseLeftButtonUp += delegate
+                {
+                    try { Clipboard.SetText(capP.Code); } catch { }
+                };
+                info.Children.Add(codeTb);
+
+                string sub = string.Join(" · ", new string[] { p.Station ?? "", p.Courier ?? "" }.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray());
+                if (!string.IsNullOrEmpty(sub))
+                {
+                    info.Children.Add(new TextBlock
+                    {
+                        Text = sub,
+                        FontFamily = ThemeService.AppFontFamily,
+                        FontSize = Math.Max(10.5, scale.SmallFontSize - 0.5),
+                        Foreground = pal.TextSecondary,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                }
+                inner.Children.Add(info);
+                Grid.SetColumn(inner, 1);
+                shell.Children.Add(inner);
+                card.Child = shell;
+                _tasksPanel.Children.Add(card);
+            }
+            return active.Count;
         }
 
         private int RenderTimetableCoursesInSticky(ThemePalette pal, UiScaleMetrics scale, DateTime now)
@@ -847,12 +1105,20 @@ namespace DesktopMemo
                 Background = pal.SurfaceBg,
                 BorderBrush = pal.Border,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(scale.CornerRadius),
-                Padding = scale.CardPadding,
-                Margin = new Thickness(0, 0, 0, 5)
+                CornerRadius = new CornerRadius(Math.Max(7, scale.CornerRadius - 1)),
+                Margin = new Thickness(0, 0, 0, 5),
+                ClipToBounds = true,
+                Cursor = Cursors.Hand
             };
 
-            var rowGrid = new Grid();
+            var rowShell = new Grid();
+            rowShell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+            rowShell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var qStrip = new Border { Background = ThemeService.BrushFromHex(qv.AccentHex) };
+            Grid.SetColumn(qStrip, 0);
+            rowShell.Children.Add(qStrip);
+
+            var rowGrid = new Grid { Margin = new Thickness(7, 6, 5, 6) };
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -865,7 +1131,20 @@ namespace DesktopMemo
             };
             cb.Click += delegate
             {
-                _controller.ToggleTaskCompleted(task.Id, cb.IsChecked == true);
+                bool targetDone = cb.IsChecked == true;
+                if (targetDone && !task.Completed)
+                {
+                    Color accent = (Color)ColorConverter.ConvertFromString(qv.AccentHex);
+                    SlashEffectAdorner.PlaySlashAndCollapse(
+                        rowCard,
+                        accent,
+                        _controller.Config.EnableSlashAnimation,
+                        delegate { _controller.ToggleTaskCompleted(task.Id, true); });
+                }
+                else
+                {
+                    _controller.ToggleTaskCompleted(task.Id, targetDone);
+                }
             };
             Grid.SetColumn(cb, 0);
             rowGrid.Children.Add(cb);
@@ -943,20 +1222,14 @@ namespace DesktopMemo
                         CornerRadius = new CornerRadius(4),
                         Padding = new Thickness(4, 1, 4, 1),
                         Margin = new Thickness(0, 0, 4, 2),
-                        Child = new TextBlock
-                        {
-                            Text = "⏰ " + task.RemindAtIso.Substring(5),
-                            FontSize = scale.SmallFontSize - 0.5,
-                            FontFamily = ThemeService.AppFontFamily,
-                            Foreground = pal.TextSecondary
-                        }
+                        Child = Icons.MakeIconText("bell", task.RemindAtIso.Substring(5), pal.TextSecondary, 10.5, scale.SmallFontSize - 0.5, 3)
                     });
                 }
                 if (task.AiScore > 0)
                 {
                     metaWrap.Children.Add(new Border
                     {
-                        Background = ThemeService.BrushFromHex(pal.IsDark ? "#312E81" : "#EDE9FE"),
+                        Background = pal.HoverBg,
                         CornerRadius = new CornerRadius(4),
                         Padding = new Thickness(4, 1, 4, 1),
                         Margin = new Thickness(0, 0, 4, 2),
@@ -966,7 +1239,7 @@ namespace DesktopMemo
                             Text = "AI " + task.AiScore + "分",
                             FontSize = scale.SmallFontSize - 0.5,
                             FontFamily = ThemeService.AppFontFamily,
-                            Foreground = ThemeService.BrushFromHex(pal.IsDark ? "#C4B5FD" : "#6D28D9")
+                            Foreground = pal.AccentBg
                         }
                     });
                 }
@@ -988,13 +1261,7 @@ namespace DesktopMemo
                         Margin = new Thickness(0, 0, 4, 2),
                         Cursor = Cursors.Hand,
                         ToolTip = "点击预览图片附件",
-                        Child = new TextBlock
-                        {
-                            Text = "🖼 " + task.AttachmentFiles.Count,
-                            FontSize = scale.SmallFontSize - 0.5,
-                            FontFamily = ThemeService.AppFontFamily,
-                            Foreground = pal.TextPrimary
-                        }
+                        Child = Icons.MakeIconText("image", task.AttachmentFiles.Count.ToString(), pal.TextPrimary, 11, scale.SmallFontSize - 0.5, 3)
                     };
                     attPill.MouseLeftButtonUp += delegate
                     {
@@ -1005,28 +1272,25 @@ namespace DesktopMemo
                 textStack.Children.Add(metaWrap);
             }
 
-            textStack.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            textStack.MouseLeftButtonUp += delegate
             {
-                if (e.ClickCount == 2) _controller.OpenEditTaskDialog(task, this);
+                _controller.OpenEditTaskDialog(task, this);
             };
             Grid.SetColumn(textStack, 1);
             rowGrid.Children.Add(textStack);
 
             var actionStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-            var editBtn = GlassControlStyles.CreateGlassButton("✎", Brushes.Transparent, pal.TextSecondary, null, 11.5, new Thickness(4, 1, 4, 1), 6);
-            editBtn.ToolTip = "编辑日程与DDL";
-            editBtn.Click += delegate { _controller.OpenEditTaskDialog(task, this); };
-
-            var delBtn = GlassControlStyles.CreateGlassButton("×", Brushes.Transparent, pal.TextSecondary, null, 13, new Thickness(4, 0, 4, 0), 6);
-            delBtn.ToolTip = "删除";
+            var delBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 11.5, pal.TextSecondary), Brushes.Transparent, pal.TextSecondary, null, new Thickness(4, 2, 4, 2), 6);
+            delBtn.ToolTip = "删除（可撤销）";
             delBtn.Click += delegate { _controller.RequestDeleteTask(task.Id, this); };
 
-            actionStack.Children.Add(editBtn);
             actionStack.Children.Add(delBtn);
             Grid.SetColumn(actionStack, 2);
             rowGrid.Children.Add(actionStack);
 
-            rowCard.Child = rowGrid;
+            Grid.SetColumn(rowGrid, 1);
+            rowShell.Children.Add(rowGrid);
+            rowCard.Child = rowShell;
             return rowCard;
         }
 
@@ -1107,33 +1371,20 @@ namespace DesktopMemo
             stack.Children.Add(glassSliderLbl);
             var opSlider = new Slider
             {
-                Minimum = 0.60,
+                Minimum = 0.55,
                 Maximum = 1.00,
                 Value = _note.Opacity,
                 Margin = new Thickness(0, 2, 0, 10)
             };
-            bool draggingOp = false;
-            opSlider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(delegate
-            {
-                draggingOp = true;
-            }));
             opSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(delegate
             {
-                draggingOp = false;
                 RefreshTasksOnly();
             }));
             opSlider.ValueChanged += delegate
             {
-                _note.Opacity = opSlider.Value;
+                ApplyLiveOpacity(opSlider.Value);
                 glassSliderLbl.Text = string.Format("窗口不透明度 ({0}%)", (int)Math.Round(_note.Opacity * 100));
-                ThemePalette livePal = ThemeService.GetPalette(_note.Theme, _note.Opacity);
-                _outerCard.Background = livePal.CardBg;
-                _headerBar.Background = livePal.HeaderBg;
                 _controller.ScheduleSave();
-                if (!draggingOp)
-                {
-                    RefreshTasksOnly();
-                }
             };
             stack.Children.Add(opSlider);
 
@@ -1164,7 +1415,7 @@ namespace DesktopMemo
                 Margin = new Thickness(0, 0, 0, 4)
             });
             var modeBox = new ComboBox { Margin = new Thickness(0, 0, 0, 10) };
-            string[] modes = new string[] { "custom", "all", "timetable", "q1", "q2", "q3", "q4" };
+            string[] modes = new string[] { "custom", "all", "timetable", "parcels", "q1", "q2", "q3", "q4" };
             for (int i = 0; i < modes.Length; i++)
             {
                 var item = new ComboBoxItem { Content = StickyNote.GetFilterModeLabel(modes[i]), Tag = modes[i] };
@@ -1214,7 +1465,9 @@ namespace DesktopMemo
             delBtn.Click += delegate
             {
                 _settingsPopup.IsOpen = false;
-                if (MessageBox.Show("确定删除便签「" + _note.Title + "」吗？（关联到此便签的待办也会清理）", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                ThemePalette dp = ThemeService.GetPalette(_note.Theme, 0.98);
+                UiScaleMetrics ds = ThemeService.GetScaleMetrics(_controller.Config.UiScale, _note.FontSize);
+                if (GlassControlStyles.ShowConfirmDialog(this, "确认删除", "确定删除便签「" + _note.Title + "」吗？（关联到此便签的待办也会清理）", dp, ds, "删除便签", "取消", true))
                 {
                     _controller.DeleteStickyNote(_note.Id);
                 }

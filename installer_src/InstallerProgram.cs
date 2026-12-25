@@ -99,17 +99,15 @@ namespace DesktopMemo
                     {
                         bool hasExe = false;
                         bool hasSrv = false;
-                        bool hasWeb = false;
                         for (int i = 0; i < za.Entries.Count; i++)
                         {
                             string fn = za.Entries[i].FullName.Replace('\\', '/');
                             if (fn.Equals("DesktopMemo.exe", StringComparison.OrdinalIgnoreCase)) hasExe = true;
                             if (fn.Equals("DesktopMemoServer.exe", StringComparison.OrdinalIgnoreCase)) hasSrv = true;
-                            if (fn.Equals("web/index.html", StringComparison.OrdinalIgnoreCase)) hasWeb = true;
                         }
-                        if (!hasExe || !hasSrv || !hasWeb)
+                        if (!hasExe || hasSrv)
                         {
-                            throw new Exception("Payload missing required entries");
+                            throw new Exception("Payload must include DesktopMemo.exe and exclude legacy DesktopMemoServer.exe");
                         }
                     }
                 }

@@ -122,20 +122,12 @@ namespace DesktopMemo
             };
 
             var headerDock = new DockPanel();
-            var hTitle = new TextBlock
-            {
-                Text = _isNew ? "📌 新建日程 / 待办" : "✏️ 编辑日程 / 待办",
-                FontFamily = ThemeService.AppFontFamily,
-                FontSize = _scale.HeaderFontSize,
-                FontWeight = FontWeights.Bold,
-                Foreground = _pal.TextPrimary,
-                VerticalAlignment = VerticalAlignment.Center
-            };
+            var hTitle = Icons.MakeIconText(_isNew ? "plus" : "edit", _isNew ? "新建日程 / 待办" : "编辑日程 / 待办", _pal.TextPrimary, 15, _scale.HeaderFontSize, 7);
             DockPanel.SetDock(hTitle, Dock.Left);
             headerDock.Children.Add(hTitle);
 
-            var closeBtn = GlassControlStyles.CreateGlassButton("✕", Brushes.Transparent,
-                _pal.TextSecondary, null, 13, new Thickness(8, 2, 8, 2), 7);
+            var closeBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 14, _pal.TextSecondary), Brushes.Transparent,
+                _pal.TextSecondary, null, new Thickness(7, 4, 7, 4), 7);
             closeBtn.HorizontalAlignment = HorizontalAlignment.Right;
             closeBtn.Click += delegate { DialogResult = false; Close(); };
             DockPanel.SetDock(closeBtn, Dock.Right);
@@ -336,7 +328,7 @@ namespace DesktopMemo
             };
             var attStack = new StackPanel();
             var attHead = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var attTitle = MakeSectionLabel("🖼 图片附件（支持拖拽图片或 Ctrl+V 粘贴截图）");
+            var attTitle = MakeSectionLabel("图片附件（支持拖拽图片或 Ctrl+V 粘贴截图）");
             attTitle.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(attTitle, Dock.Left);
             attHead.Children.Add(attTitle);
@@ -346,7 +338,7 @@ namespace DesktopMemo
                 _pal.HoverBg, _pal.TextPrimary, _pal.Border, _scale.SmallFontSize, _scale.SmallButtonPadding, 7);
             addAttBtn.Margin = new Thickness(0, 0, 6, 0);
             addAttBtn.Click += OnAddAttachmentClicked;
-            var pasteAttBtn = GlassControlStyles.CreateGlassButton("📋 粘贴截图",
+            var pasteAttBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("image", "粘贴截图", _pal.TextPrimary, 12.5, _scale.SmallFontSize + 0.5, 4),
                 _pal.HoverBg, _pal.TextPrimary, _pal.Border, _scale.SmallFontSize, _scale.SmallButtonPadding, 7);
             pasteAttBtn.Click += delegate { TryAddClipboardImage(); };
             attBtns.Children.Add(addAttBtn);
@@ -386,7 +378,7 @@ namespace DesktopMemo
                     ThemeService.BrushFromHex("#FCA5A5"), _scale.FontSize, _scale.ButtonPadding, _scale.CornerRadius);
                 delBtn.Click += delegate
                 {
-                    if (MessageBox.Show("确定要删除这条日程吗？", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    if (GlassControlStyles.ShowConfirmDialog(this, "确认删除", "确定要删除这条日程吗？", _pal, _scale, "删除", "取消", true))
                     {
                         DeleteRequested = true;
                         DialogResult = true;
@@ -720,7 +712,7 @@ namespace DesktopMemo
                 {
                     var ph = new TextBlock
                     {
-                        Text = "🖼\n待同步",
+                        Text = "待同步",
                         FontFamily = ThemeService.AppFontFamily,
                         FontSize = 10,
                         Foreground = _pal.TextSecondary,
@@ -731,7 +723,7 @@ namespace DesktopMemo
                     g.Children.Add(ph);
                 }
 
-                var delBtn = GlassControlStyles.CreateGlassButton("✕",
+                var delBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 10.5, Brushes.White),
                     ThemeService.BrushFromHexAlpha("#111827", 190), Brushes.White, null, 10, new Thickness(4, 0, 4, 0), 5);
                 delBtn.HorizontalAlignment = HorizontalAlignment.Right;
                 delBtn.VerticalAlignment = VerticalAlignment.Top;

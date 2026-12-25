@@ -126,19 +126,11 @@ namespace DesktopMemo
                 if (e.ButtonState == MouseButtonState.Pressed) { try { DragMove(); } catch { } }
             };
             var hDock = new DockPanel();
-            var hTitle = new TextBlock
-            {
-                Text = "💬 AI 智能识别（聊天记录 / 导出文件 / 截图识图）",
-                FontFamily = ThemeService.AppFontFamily,
-                FontSize = scale.HeaderFontSize - 0.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = pal.TextPrimary,
-                VerticalAlignment = VerticalAlignment.Center
-            };
+            var hTitle = Icons.MakeIconText("sparkles", "AI 智能识别（聊天记录 / 导出文件 / 截图识图）", pal.TextPrimary, 15.5, scale.HeaderFontSize - 0.5, 7);
             DockPanel.SetDock(hTitle, Dock.Left);
             hDock.Children.Add(hTitle);
 
-            var closeBtn = GlassControlStyles.CreateGlassButton("✕", Brushes.Transparent, pal.TextSecondary, null, 13, new Thickness(8, 2, 8, 2), 7);
+            var closeBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 14, pal.TextSecondary), Brushes.Transparent, pal.TextSecondary, null, new Thickness(7, 4, 7, 4), 7);
             closeBtn.HorizontalAlignment = HorizontalAlignment.Right;
             closeBtn.Click += delegate { DialogResult = false; Close(); };
             DockPanel.SetDock(closeBtn, Dock.Right);
@@ -161,28 +153,28 @@ namespace DesktopMemo
 
             // Quick import & vision toolbar
             var toolsWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var addImgBtn = GlassControlStyles.CreateGlassButton("📷 添加图片",
+            var addImgBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("image", "添加图片", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 5),
                 pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(9, 4, 9, 4), 7);
             addImgBtn.Margin = new Thickness(0, 0, 6, 4);
             addImgBtn.ToolTip = "选择截图或海报（也可直接 Ctrl+V 粘贴剪贴板截图，或拖拽图片到窗口）";
             addImgBtn.Click += OnPickImagesClicked;
             toolsWrap.Children.Add(addImgBtn);
 
-            var importFileBtn = GlassControlStyles.CreateGlassButton("📂 导入导出文件",
+            var importFileBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("file", "导入导出文件", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 5),
                 pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(9, 4, 9, 4), 7);
             importFileBtn.Margin = new Thickness(0, 0, 6, 4);
             importFileBtn.ToolTip = "选择聊天工具导出的 .md / .jsonl / .txt 文件";
             importFileBtn.Click += OnImportExportFileClicked;
             toolsWrap.Children.Add(importFileBtn);
 
-            var importDirBtn = GlassControlStyles.CreateGlassButton("📁 导入导出目录",
+            var importDirBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("folder", "导入导出目录", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 5),
                 pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(9, 4, 9, 4), 7);
             importDirBtn.Margin = new Thickness(0, 0, 6, 4);
             importDirBtn.ToolTip = "选择一次批量导出所在的文件夹（自动汇总多群消息并匹配图片）";
             importDirBtn.Click += OnImportExportDirClicked;
             toolsWrap.Children.Add(importDirBtn);
 
-            var loadLatestBtn = GlassControlStyles.CreateGlassButton("🔄 加载最新导出",
+            var loadLatestBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("refresh", "加载最新导出", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 5),
                 pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(9, 4, 9, 4), 7);
             loadLatestBtn.Margin = new Thickness(0, 0, 6, 4);
             loadLatestBtn.ToolTip = "自动从设置的导出默认目录读取最新导出的聊天文件";
@@ -226,7 +218,7 @@ namespace DesktopMemo
             inputStack.Children.Add(_imageStripContainer);
 
             var actionRow = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            _extractBtn = GlassControlStyles.CreateGlassButton("✨ AI 解析提取任务", pal.AccentBg, pal.AccentFg, null,
+            _extractBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("sparkles", "AI 解析提取任务", pal.AccentFg, 13, scale.FontSize, 5), pal.AccentBg, pal.AccentFg, null,
                 scale.FontSize, scale.ButtonPadding, scale.CornerRadius);
             _extractBtn.FontWeight = FontWeights.SemiBold;
             _extractBtn.Click += OnExtractClicked;
@@ -266,7 +258,7 @@ namespace DesktopMemo
             _previewListPanel = new StackPanel();
             _previewListPanel.Children.Add(new TextBlock
             {
-                Text = "在上方输入聊天文本、添加截图（支持 Ctrl+V 粘贴）或导入聊天导出文件，点击「✨ AI 解析提取任务」。",
+                Text = "在上方输入聊天文本、添加截图（支持 Ctrl+V 粘贴）或导入聊天导出文件，点击「AI 解析提取任务」。",
                 FontFamily = ThemeService.AppFontFamily,
                 FontSize = scale.SmallFontSize + 1,
                 Foreground = pal.TextSecondary,
@@ -329,7 +321,7 @@ namespace DesktopMemo
             cancelBtn.Margin = new Thickness(0, 0, 8, 0);
             cancelBtn.Click += delegate { DialogResult = false; Close(); };
 
-            _confirmBtn = GlassControlStyles.CreateGlassButton("✓ 确认加入选中任务", pal.AccentBg, pal.AccentFg, null,
+            _confirmBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("check", "确认加入选中任务", pal.AccentFg, 13, scale.FontSize, 5), pal.AccentBg, pal.AccentFg, null,
                 scale.FontSize, scale.ButtonPadding, scale.CornerRadius);
             _confirmBtn.IsEnabled = false;
             _confirmBtn.Click += OnConfirmClicked;
@@ -471,7 +463,7 @@ namespace DesktopMemo
             string searchRoot = WeChatExportImportService.ResolveDefaultExportSearchRoot(_controller.Config);
             if (string.IsNullOrEmpty(searchRoot))
             {
-                _statusText.Text = "⚠ 尚未设置默认导出目录，请先在「AI 与设置」中配置导出默认目录，或手动点击「导入导出文件/目录」。";
+                _statusText.Text = "尚未设置默认导出目录，请先在「AI 助手」中配置导出默认目录，或手动点击「导入导出文件/目录」。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return;
             }
@@ -479,7 +471,7 @@ namespace DesktopMemo
             string latestDir = WeChatExportImportService.FindLatestExportDirectory(searchRoot);
             if (string.IsNullOrEmpty(latestDir))
             {
-                _statusText.Text = "⚠ 在导出目录下暂未找到 .md / .jsonl 文件：" + searchRoot;
+                _statusText.Text = "在导出目录下暂未找到 .md / .jsonl 文件：" + searchRoot;
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return;
             }
@@ -493,7 +485,7 @@ namespace DesktopMemo
             WeChatImportResult res = WeChatExportImportService.ImportFromPath(path, days, 14000);
             if (string.IsNullOrWhiteSpace(res.FormattedText) && res.MatchedImagePaths.Count == 0)
             {
-                _statusText.Text = "⚠ " + (string.IsNullOrEmpty(res.SourceSummary) ? "未导入到有效聊天消息（可尝试切换为「全部记录」）。" : res.SourceSummary);
+                _statusText.Text = (string.IsNullOrEmpty(res.SourceSummary) ? "未导入到有效聊天消息（可尝试切换为「全部记录」）。" : res.SourceSummary);
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return;
             }
@@ -508,13 +500,13 @@ namespace DesktopMemo
                 }
                 if (addedCount > 0)
                 {
-                    _statusText.Text = "✓ " + res.SourceSummary + "（已载入最新 " + addedCount + " 张图片一起识图）";
+                    _statusText.Text = res.SourceSummary + "（已载入最新 " + addedCount + " 张图片一起识图）";
                     _statusText.Foreground = ThemeService.BrushFromHex("#059669");
                     return;
                 }
             }
 
-            _statusText.Text = "✓ " + res.SourceSummary;
+            _statusText.Text = res.SourceSummary;
             _statusText.Foreground = ThemeService.BrushFromHex("#059669");
         }
 
@@ -523,7 +515,7 @@ namespace DesktopMemo
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
             if (_pendingImages.Count >= 4)
             {
-                _statusText.Text = "⚠ 每次最多支持同时识别 4 张图片。";
+                _statusText.Text = "每次最多支持同时识别 4 张图片。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return false;
             }
@@ -546,7 +538,7 @@ namespace DesktopMemo
             if (bytes == null || bytes.Length == 0) return false;
             if (_pendingImages.Count >= 4)
             {
-                _statusText.Text = "⚠ 每次最多支持同时识别 4 张图片。";
+                _statusText.Text = "每次最多支持同时识别 4 张图片。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return false;
             }
@@ -604,7 +596,7 @@ namespace DesktopMemo
                 imgCtrl.MouseLeftButtonUp += delegate { PreviewPendingImage(index); };
                 g.Children.Add(imgCtrl);
 
-                var delBtn = GlassControlStyles.CreateGlassButton("✕",
+                var delBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 10.5, Brushes.White),
                     ThemeService.BrushFromHexAlpha("#111827", 190), Brushes.White, null, 10, new Thickness(4, 0, 4, 0), 5);
                 delBtn.HorizontalAlignment = HorizontalAlignment.Right;
                 delBtn.VerticalAlignment = VerticalAlignment.Top;
@@ -663,11 +655,11 @@ namespace DesktopMemo
             }
 
             _extractBtn.IsEnabled = false;
-            _extractBtn.Content = "⏳ 正在解析任务...";
+            _extractBtn.Content = Icons.MakeIconText("sparkles", "正在解析任务…", ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentFg, 13, 12.5, 5);
             _statusText.Text = string.Format("正在调用 {0} {1}...",
                 _controller.Config.AiModel,
                 _pendingImages.Count > 0 ? ("进行图文识图提取 (" + _pendingImages.Count + "张图)") : "提取 DDL 与四象限");
-            _statusText.Foreground = ThemeService.BrushFromHex("#6D28D9");
+            _statusText.Foreground = ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentBg;
 
             var imageUrls = new List<string>();
             for (int i = 0; i < _pendingImages.Count; i++)
@@ -684,7 +676,7 @@ namespace DesktopMemo
                     _controller.Config, rawText, imageUrls, DateTime.Now, _controller.Data.Timetable);
                 if (!outcome.Success)
                 {
-                    _statusText.Text = "⚠ " + outcome.ErrorMessage;
+                    _statusText.Text = outcome.ErrorMessage;
                     _statusText.Foreground = ThemeService.BrushFromHex("#DC2626");
                     return;
                 }
@@ -692,18 +684,18 @@ namespace DesktopMemo
                 _extractedTasks = outcome.Tasks;
                 RenderPreviewRows();
                 _confirmBtn.IsEnabled = _extractedTasks.Count > 0;
-                _statusText.Text = string.Format("✓ 已识别 {0} 条任务，请勾选确认或微调后加入。", _extractedTasks.Count);
+                _statusText.Text = string.Format("已识别 {0} 条任务，请勾选确认或微调后加入。", _extractedTasks.Count);
                 _statusText.Foreground = ThemeService.BrushFromHex("#059669");
             }
             catch (Exception ex)
             {
-                _statusText.Text = "⚠ 解析异常：" + ex.Message;
+                _statusText.Text = "解析异常：" + ex.Message;
                 _statusText.Foreground = ThemeService.BrushFromHex("#DC2626");
             }
             finally
             {
                 _extractBtn.IsEnabled = true;
-                _extractBtn.Content = "✨ AI 解析提取任务";
+                _extractBtn.Content = Icons.MakeIconText("sparkles", "AI 解析提取任务", ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentFg, 13, 12.5, 5);
             }
         }
 
@@ -715,7 +707,7 @@ namespace DesktopMemo
             if (_confirmBtn != null) _confirmBtn.IsEnabled = _extractedTasks.Count > 0;
             if (_statusText != null)
             {
-                _statusText.Text = string.Format("🎙 语音已识别 {0} 条任务，确认或微调后点击加入。", _extractedTasks.Count);
+                _statusText.Text = string.Format("语音已识别 {0} 条任务，确认或微调后点击加入。", _extractedTasks.Count);
                 _statusText.Foreground = ThemeService.BrushFromHex("#059669");
             }
         }
@@ -861,7 +853,7 @@ namespace DesktopMemo
                         VerticalAlignment = VerticalAlignment.Center,
                         Child = new TextBlock
                         {
-                            Text = "⚠ 已有相似待办",
+                            Text = "已有相似待办",
                             FontFamily = ThemeService.AppFontFamily,
                             FontSize = scale.SmallFontSize,
                             FontWeight = FontWeights.SemiBold,
@@ -966,7 +958,9 @@ namespace DesktopMemo
 
             if (toAdd.Count == 0)
             {
-                MessageBox.Show("请至少勾选一条有效任务。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemePalette np = ThemeService.GetPalette(_controller.Config.PanelTheme, 0.98);
+                UiScaleMetrics ns = ThemeService.GetScaleMetrics(_controller.Config.UiScale, _controller.Config.PanelFontSize);
+                GlassControlStyles.ShowNoticeDialog(this, "提示", "请至少勾选一条有效任务。", np, ns, false);
                 return;
             }
 

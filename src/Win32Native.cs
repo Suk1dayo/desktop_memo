@@ -122,6 +122,14 @@ namespace DesktopMemo
         [DllImport("user32.dll")]
         public static extern short GetAsyncKeyState(int vKey);
 
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetCursorPos(out POINT lpPoint);
+
         private const int ENUM_CURRENT_SETTINGS = -1;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -406,6 +414,11 @@ namespace DesktopMemo
 
         public static void ApplyPinMode(Window window, string pinMode, ref bool isAdjustingZ)
         {
+            ApplyPinMode(window, pinMode, false, ref isAdjustingZ);
+        }
+
+        public static void ApplyPinMode(Window window, string pinMode, bool showInTaskbar, ref bool isAdjustingZ)
+        {
             if (window == null) return;
             IntPtr hwnd = new WindowInteropHelper(window).Handle;
             if (hwnd == IntPtr.Zero) return;
@@ -415,32 +428,46 @@ namespace DesktopMemo
             {
                 if (pinMode == "topmost")
                 {
-                    ApplyToolWindowStyle(hwnd, true);
+                    window.ShowInTaskbar = showInTaskbar;
+                    ApplyToolWindowStyle(hwnd, !showInTaskbar);
                     SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
                     window.Topmost = true;
                     SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
                 else if (pinMode == "normal")
                 {
-                    ApplyToolWindowStyle(hwnd, false);
+                    window.ShowInTaskbar = showInTaskbar;
+                    ApplyToolWindowStyle(hwnd, !showInTaskbar);
                     SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
                     window.Topmost = false;
                     SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
                 else
                 {
-                    ApplyToolWindowStyle(hwnd, true);
-                    window.Topmost = false;
-                    IntPtr desktopOwner = FindDesktopOwnerWindow();
-                    if (desktopOwner != IntPtr.Zero && IsWindow(desktopOwner))
+                    if (showInTaskbar)
                     {
-                        SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, desktopOwner);
+                        window.ShowInTaskbar = true;
+                        ApplyToolWindowStyle(hwnd, false);
+                        SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+                        window.Topmost = false;
+                        SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     }
                     else
                     {
-                        SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+                        ApplyToolWindowStyle(hwnd, true);
+                        window.ShowInTaskbar = false;
+                        window.Topmost = false;
+                        IntPtr desktopOwner = FindDesktopOwnerWindow();
+                        if (desktopOwner != IntPtr.Zero && IsWindow(desktopOwner))
+                        {
+                            SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, desktopOwner);
+                        }
+                        else
+                        {
+                            SetWindowLongPtrSafe(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+                        }
+                        SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     }
-                    SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
             }
             catch { }

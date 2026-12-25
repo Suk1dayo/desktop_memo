@@ -33,18 +33,4 @@ if errorlevel 1 (
     exit /b 1
 )
 echo [OK] Built "%~dp0DesktopMemo.exe"
-
-echo Compiling DesktopMemoServer.exe ...
-"%CSC%" /nologo /target:exe /platform:anycpu /optimize+ /codepage:65001 /utf8output ^
-  /win32icon:"%~dp0src\app.ico" ^
-  /r:"%REF_ROOT%\System.Net.Http.dll" ^
-  /r:"%REF_ROOT%\System.Web.Extensions.dll" ^
-  /r:"%REF_ROOT%\System.Runtime.Serialization.dll" ^
-  /out:"%~dp0DesktopMemoServer.exe" ^
-  "%~dp0server_src\ServerProgram.cs" "%~dp0src\BuildConfig.cs" "%~dp0src\Models.cs" "%~dp0src\StorageService.cs" "%~dp0src\AiSortService.cs"
-if errorlevel 1 (
-    echo [FAILED] DesktopMemoServer.exe compilation failed.
-    exit /b 1
-)
-echo [OK] Built "%~dp0DesktopMemoServer.exe"
 exit /b 0

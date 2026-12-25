@@ -152,19 +152,11 @@ namespace DesktopMemo
                 if (e.ButtonState == MouseButtonState.Pressed) { try { DragMove(); } catch { } }
             };
             var hDock = new DockPanel();
-            var hTitle = new TextBlock
-            {
-                Text = "📅 接入 MIS 课程表与教学周数",
-                FontFamily = ThemeService.AppFontFamily,
-                FontSize = scale.HeaderFontSize - 0.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = pal.TextPrimary,
-                VerticalAlignment = VerticalAlignment.Center
-            };
+            var hTitle = Icons.MakeIconText("calendar", "接入 MIS 课程表与教学周数", pal.TextPrimary, 16, scale.HeaderFontSize - 0.5, 7);
             DockPanel.SetDock(hTitle, Dock.Left);
             hDock.Children.Add(hTitle);
 
-            var closeBtn = GlassControlStyles.CreateGlassButton("✕", Brushes.Transparent, pal.TextSecondary, null, 13, new Thickness(8, 2, 8, 2), 7);
+            var closeBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 14, pal.TextSecondary), Brushes.Transparent, pal.TextSecondary, null, new Thickness(7, 4, 7, 4), 7);
             closeBtn.HorizontalAlignment = HorizontalAlignment.Right;
             closeBtn.Click += delegate { DialogResult = false; Close(); };
             DockPanel.SetDock(closeBtn, Dock.Right);
@@ -209,49 +201,48 @@ namespace DesktopMemo
             Grid.SetColumn(_misUrlBox, 1);
             urlGrid.Children.Add(_misUrlBox);
 
-            var openBrowserBtn = GlassControlStyles.CreateGlassButton("🌐 打开登录窗口",
-                pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 1, new Thickness(11, 5, 11, 5), 7);
+            var openBrowserBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("globe", "打开登录窗口", pal.TextPrimary, 13, scale.SmallFontSize + 1, 5),
+                pal.SurfaceBg, pal.TextPrimary, pal.Border, new Thickness(11, 5, 11, 5), 7);
             openBrowserBtn.Margin = new Thickness(8, 0, 6, 0);
             openBrowserBtn.Click += OnOpenBrowserClicked;
             Grid.SetColumn(openBrowserBtn, 2);
             urlGrid.Children.Add(openBrowserBtn);
 
-            var capturePageBtn = GlassControlStyles.CreateGlassButton("✨ 读取当前课表页",
-                pal.AccentBg, pal.AccentFg, null, scale.SmallFontSize + 1, new Thickness(12, 5, 12, 5), 7);
-            capturePageBtn.FontWeight = FontWeights.SemiBold;
+            var capturePageBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("sparkles", "读取当前课表页", pal.AccentFg, 13, scale.SmallFontSize + 1, 5),
+                pal.AccentBg, pal.AccentFg, null, new Thickness(12, 5, 12, 5), 7);
             capturePageBtn.Click += OnCaptureMisPageClicked;
             Grid.SetColumn(capturePageBtn, 3);
             urlGrid.Children.Add(capturePageBtn);
             topStack.Children.Add(urlGrid);
 
             var fallbackTools = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var pasteShotBtn = GlassControlStyles.CreateGlassButton("📷 贴课表截图识图 (Ctrl+V)",
-                pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(10, 4, 10, 4), 7);
+            var pasteShotBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("image", "贴课表截图 (Ctrl+V)", pal.TextPrimary, 13, scale.SmallFontSize + 0.5, 5),
+                pal.SurfaceBg, pal.TextPrimary, pal.Border, new Thickness(10, 4, 10, 4), 7);
             pasteShotBtn.Margin = new Thickness(0, 0, 6, 4);
             pasteShotBtn.Click += OnPickOrPasteScreenshotClicked;
             fallbackTools.Children.Add(pasteShotBtn);
 
-            var importFileBtn = GlassControlStyles.CreateGlassButton("📂 导入 .ics / .html",
-                pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(10, 4, 10, 4), 7);
+            var importFileBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("folder", "导入 .ics / .html", pal.TextPrimary, 13, scale.SmallFontSize + 0.5, 5),
+                pal.SurfaceBg, pal.TextPrimary, pal.Border, new Thickness(10, 4, 10, 4), 7);
             importFileBtn.Margin = new Thickness(0, 0, 6, 4);
             importFileBtn.Click += OnImportFileClicked;
             fallbackTools.Children.Add(importFileBtn);
 
-            var addManualBtn = GlassControlStyles.CreateGlassButton("+ 手动加课",
-                pal.HoverBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(10, 4, 10, 4), 7);
+            var addManualBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("plus", "手动加课", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 4),
+                pal.HoverBg, pal.TextPrimary, pal.Border, new Thickness(10, 4, 10, 4), 7);
             addManualBtn.Margin = new Thickness(0, 0, 6, 4);
             addManualBtn.Click += delegate { AddOrEditCourse(null); };
             fallbackTools.Children.Add(addManualBtn);
 
-            var secTimesBtn = GlassControlStyles.CreateGlassButton("🕒 作息时间",
-                pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(10, 4, 10, 4), 7);
+            var secTimesBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("sliders", "作息时间", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 4),
+                pal.SurfaceBg, pal.TextPrimary, pal.Border, new Thickness(10, 4, 10, 4), 7);
             secTimesBtn.Margin = new Thickness(0, 0, 6, 4);
             secTimesBtn.ToolTip = "查看或调整第1-12节的具体上下课时间";
             secTimesBtn.Click += delegate { OpenSectionTimesEditor(this, _workingTimetable, _controller.Config, delegate { RefreshPreviewList(); }); };
             fallbackTools.Children.Add(secTimesBtn);
 
-            _retryAiBtn = GlassControlStyles.CreateGlassButton("🤖 改用 AI 重解析",
-                pal.SurfaceBg, pal.TextPrimary, pal.Border, scale.SmallFontSize + 0.5, new Thickness(10, 4, 10, 4), 7);
+            _retryAiBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("sparkles", "改用 AI 重解析", pal.TextPrimary, 12.5, scale.SmallFontSize + 0.5, 4),
+                pal.SurfaceBg, pal.TextPrimary, pal.Border, new Thickness(10, 4, 10, 4), 7);
             _retryAiBtn.Margin = new Thickness(0, 0, 6, 4);
             _retryAiBtn.Visibility = Visibility.Collapsed;
             _retryAiBtn.Click += async delegate { await RunAiFallbackForLastCaptureAsync(); };
@@ -349,7 +340,7 @@ namespace DesktopMemo
                 FontFamily = ThemeService.AppFontFamily,
                 FontSize = scale.SmallFontSize + 0.5,
                 Foreground = pal.TextSecondary,
-                Text = "步骤：打开登录窗口登录 MIS 并切到个人课表页 → 点击「✨ 读取当前课表页」。",
+                Text = "步骤：打开登录窗口登录 MIS 并切到个人课表页 → 点击「读取当前课表页」。",
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(2, 2, 2, 0)
             };
@@ -386,7 +377,7 @@ namespace DesktopMemo
             cancelBtn.Margin = new Thickness(0, 0, 8, 0);
             cancelBtn.Click += delegate { DialogResult = false; Close(); };
 
-            var saveBtn = GlassControlStyles.CreateGlassButton("✓ 保存到课程表",
+            var saveBtn = GlassControlStyles.CreateGlassButton("保存到课程表",
                 pal.AccentBg, pal.AccentFg, null, scale.FontSize, new Thickness(18, 6, 18, 6), 8);
             saveBtn.FontWeight = FontWeights.SemiBold;
             saveBtn.Click += OnSaveClicked;
@@ -488,7 +479,9 @@ namespace DesktopMemo
             string err;
             if (!TimetableService.LaunchMisBrowser(url, profileDir, out port, out proc, out err))
             {
-                MessageBox.Show(err, "无法打开 MIS", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemePalette np = ThemeService.GetPalette(_controller.Config.PanelTheme, 0.98);
+                UiScaleMetrics ns = ThemeService.GetScaleMetrics(_controller.Config.UiScale, _controller.Config.PanelFontSize);
+                GlassControlStyles.ShowNoticeDialog(this, "无法打开 MIS", err, np, ns, true);
                 return;
             }
 
@@ -496,16 +489,16 @@ namespace DesktopMemo
             if (port > 0)
             {
                 _statusText.Text = "正在启动 MIS 专用窗口并连接读取通道…";
-                _statusText.Foreground = ThemeService.BrushFromHex("#2563EB");
+                _statusText.Foreground = ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentBg;
                 bool ready = await TimetableService.WaitForCdpReadyAsync(port, 3500);
                 if (ready)
                 {
-                    _statusText.Text = "✓ MIS 专用窗口与读取通道已就绪（登录并切到课表页后，点「✨ 读取当前课表页」）。";
+                    _statusText.Text = "MIS 专用窗口与读取通道已就绪（登录并切到课表页后，点击「读取当前课表页」）。";
                     _statusText.Foreground = ThemeService.BrushFromHex("#059669");
                 }
                 else
                 {
-                    _statusText.Text = "已启动 MIS 窗口；若等页面加载完再点「✨ 读取当前课表页」仍失败，也可直接截图按 Ctrl+V 粘贴识别。";
+                    _statusText.Text = "已启动 MIS 窗口；若等页面加载完再点「读取当前课表页」仍失败，也可直接截图按 Ctrl+V 粘贴识别。";
                     _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 }
             }
@@ -527,18 +520,18 @@ namespace DesktopMemo
 
             if (_activeDebugPort <= 0)
             {
-                _statusText.Text = "⚠ 请先点击「🌐 打开登录窗口」进入 MIS 课表页（或直接截图 Ctrl+V 识别）。";
+                _statusText.Text = "请先点击「打开登录窗口」进入 MIS 课表页（或直接截图 Ctrl+V 识别）。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return;
             }
 
             _statusText.Text = "正在抓取 MIS 页面结构与截图…";
-            _statusText.Foreground = ThemeService.BrushFromHex("#2563EB");
+            _statusText.Foreground = ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentBg;
 
             MisPageCapture cap = await TimetableService.CaptureActiveMisPageAsync(_activeDebugPort);
             if (!cap.Success)
             {
-                _statusText.Text = "⚠ " + cap.ErrorMessage;
+                _statusText.Text = cap.ErrorMessage;
                 _statusText.Foreground = ThemeService.BrushFromHex("#DC2626");
                 return;
             }
@@ -564,12 +557,12 @@ namespace DesktopMemo
                     int cw = _workingTimetable.GetWeekNumberForDate(DateTime.Now);
                     if (cw >= 1) _currentWeekBox.Text = cw.ToString();
                     UpdateWeekStartPreviewText();
-                    _statusText.Text = "✓ 已识别教学周信息；未能识别到标准课表表格，可配置 AI 后点「🤖 改用 AI 重解析」或手动加课。";
+                    _statusText.Text = "已识别教学周信息；未能识别到标准课表表格，可配置 AI 后点「改用 AI 重解析」或手动加课。";
                     _statusText.Foreground = ThemeService.BrushFromHex("#059669");
                 }
                 else
                 {
-                    _statusText.Text = "⚠ 当前页未检测到标准 HTML 课表表格，且未配置 AI API Key；可导入 .ics/.html 或先配置 DeepSeek。";
+                    _statusText.Text = "当前页未检测到标准 HTML 课表表格，且未配置 AI API Key；可导入 .ics/.html 或先配置 DeepSeek。";
                     _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 }
                 return;
@@ -583,7 +576,7 @@ namespace DesktopMemo
             if (_lastCapture == null) return;
             if (string.IsNullOrWhiteSpace(_controller.Config.AiApiKey))
             {
-                _statusText.Text = "⚠ 请先在设置中配置 DeepSeek API Key。";
+                _statusText.Text = "请先在设置中配置 DeepSeek API Key。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return;
             }
@@ -594,7 +587,7 @@ namespace DesktopMemo
             _statusText.Text = _workingTimetable.Courses.Count == 0
                 ? string.Format("未在当前页直读到标准课表（捕获表格数：{0}），改用 {1} 解析…", _lastCapture.CapturedTableCount, _controller.Config.AiModel)
                 : ("正在调用 " + _controller.Config.AiModel + " 解析课表（携带坐标与单双周约束）…");
-            _statusText.Foreground = ThemeService.BrushFromHex("#2563EB");
+            _statusText.Foreground = ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentBg;
             AiTimetableExtractOutcome res = await AiSortService.ExtractTimetableAsync(
                 _controller.Config, textInput, _lastCapture.ScreenshotDataUrl, DateTime.Now);
             ApplyExtractOutcome(res);
@@ -630,7 +623,7 @@ namespace DesktopMemo
             _workingTimetable.BackfillCourseTimesFromSections();
             RefreshPreviewList();
             _statusText.Text = string.Format(
-                "✓ {0}：已直读 {1} 条课程{2}{3}，确认无误后点击「保存到课程表」。",
+                "已直读（{0}）：{1} 条课程{2}{3}，确认无误后点击「保存到课程表」。",
                 fromWebDom ? "MIS 网页直接解析成功" : "HTML 课表直接解析成功",
                 _workingTimetable.Courses.Count,
                 _workingTimetable.SectionTimes.Count > 0 ? string.Format("、{0} 个节次时间", _workingTimetable.SectionTimes.Count) : "",
@@ -663,13 +656,13 @@ namespace DesktopMemo
         {
             if (string.IsNullOrWhiteSpace(_controller.Config.AiApiKey))
             {
-                _statusText.Text = "⚠ 课表截图识别需要先在设置中配置 DeepSeek API Key。";
+                _statusText.Text = "课表截图识别需要先在设置中配置 DeepSeek API Key。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
                 return;
             }
 
             _statusText.Text = "正在识别课表截图中的课程与周数…";
-            _statusText.Foreground = ThemeService.BrushFromHex("#2563EB");
+            _statusText.Foreground = ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentBg;
             string dataUrl = ImageAttachmentHelper.ToDataUrl(imgBytes);
             AiTimetableExtractOutcome res = await AiSortService.ExtractTimetableAsync(_controller.Config, "", dataUrl, DateTime.Now);
             ApplyExtractOutcome(res);
@@ -700,7 +693,7 @@ namespace DesktopMemo
                         UpdateWeekStartPreviewText();
                     }
                     RefreshPreviewList();
-                    _statusText.Text = string.Format("✓ 已从 .ics 导入 {0} 门课程。", parsed.Courses.Count);
+                    _statusText.Text = string.Format("已从 .ics 导入 {0} 门课程。", parsed.Courses.Count);
                     _statusText.Foreground = ThemeService.BrushFromHex("#059669");
                     return;
                 }
@@ -719,13 +712,13 @@ namespace DesktopMemo
             if (!string.IsNullOrWhiteSpace(_controller.Config.AiApiKey))
             {
                 _statusText.Text = "正在使用 AI 解析文件内容…";
-                _statusText.Foreground = ThemeService.BrushFromHex("#2563EB");
+                _statusText.Foreground = ThemeService.GetPalette(_controller.Config.PanelTheme, 1.0).AccentBg;
                 AiTimetableExtractOutcome res = await AiSortService.ExtractTimetableAsync(_controller.Config, content, "", DateTime.Now);
                 ApplyExtractOutcome(res);
             }
             else
             {
-                _statusText.Text = "⚠ 未能离线解析该文件，配置 DeepSeek API Key 后可智能解析 HTML 课表。";
+                _statusText.Text = "未能离线解析该文件，配置 DeepSeek API Key 后可智能解析 HTML 课表。";
                 _statusText.Foreground = ThemeService.BrushFromHex("#D97706");
             }
         }
@@ -734,7 +727,7 @@ namespace DesktopMemo
         {
             if (res == null || !res.Success)
             {
-                _statusText.Text = "⚠ " + (res != null ? res.ErrorMessage : "解析失败");
+                _statusText.Text = (res != null ? res.ErrorMessage : "解析失败");
                 _statusText.Foreground = ThemeService.BrushFromHex("#DC2626");
                 return;
             }
@@ -762,7 +755,7 @@ namespace DesktopMemo
             }
 
             RefreshPreviewList();
-            _statusText.Text = string.Format("✓ 成功识别 {0} 条课程安排{1}{2}，确认无误后点击「保存到课程表」。",
+            _statusText.Text = string.Format("成功识别 {0} 条课程安排{1}{2}，确认无误后点击「保存到课程表」。",
                 _workingTimetable.Courses.Count,
                 _workingTimetable.SectionTimes.Count > 0 ? string.Format("（含 {0} 个作息时段）", _workingTimetable.SectionTimes.Count) : "",
                 res.CurrentWeek >= 1 ? ("（当前第" + res.CurrentWeek + "周）") : "");
@@ -902,21 +895,12 @@ namespace DesktopMemo
             ThemePalette pal = ThemeService.GetPalette(cfg != null ? cfg.PanelTheme : "claude_warm", 0.98);
             UiScaleMetrics scale = ThemeService.GetScaleMetrics(cfg != null ? cfg.UiScale : "standard", cfg != null ? cfg.PanelFontSize : 13);
 
-            var dlg = new Window
-            {
-                Title = isNew ? "添加课程" : "编辑课程",
-                Width = 448,
-                SizeToContent = SizeToContent.Height,
-                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-                Owner = owner,
-                ResizeMode = ResizeMode.NoResize,
-                Background = pal.CardBg
-            };
-            GlassControlStyles.ApplyToResources(dlg.Resources, pal, scale);
-
             var grid = new Grid { Margin = new Thickness(18) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            Border dlgOuter;
+            var dlg = GlassControlStyles.CreateBorderlessDialog(owner, isNew ? "添加课程" : "编辑课程", pal, scale, 464, null, grid, out dlgOuter);
 
             var nameBox = new TextBox { Text = target.Name ?? "", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 3, 0, 6) };
             var dayBox = new ComboBox { Margin = new Thickness(0, 3, 0, 6) };
@@ -1067,7 +1051,6 @@ namespace DesktopMemo
             Grid.SetColumnSpan(footer, 2);
             grid.Children.Add(footer);
 
-            dlg.Content = grid;
             return dlg.ShowDialog() == true;
         }
 
@@ -1077,21 +1060,12 @@ namespace DesktopMemo
             ThemePalette pal = ThemeService.GetPalette(cfg != null ? cfg.PanelTheme : "claude_warm", 0.98);
             UiScaleMetrics scale = ThemeService.GetScaleMetrics(cfg != null ? cfg.UiScale : "standard", cfg != null ? cfg.PanelFontSize : 13);
 
-            var dlg = new Window
-            {
-                Title = "课表设置",
-                Width = 456,
-                SizeToContent = SizeToContent.Height,
-                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-                Owner = owner,
-                ResizeMode = ResizeMode.NoResize,
-                Background = pal.CardBg
-            };
-            GlassControlStyles.ApplyToResources(dlg.Resources, pal, scale);
-
             var grid = new Grid { Margin = new Thickness(18) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            Border dlgOuter;
+            var dlg = GlassControlStyles.CreateBorderlessDialog(owner, "课表设置", pal, scale, 472, null, grid, out dlgOuter);
 
             Action<string, UIElement> addRow = delegate(string lbl, UIElement ctrl)
             {
@@ -1210,8 +1184,8 @@ namespace DesktopMemo
             togglesStack.Children.Add(cbTeacher);
             addRow("视图选项：", togglesStack);
 
-            var timesBtn = GlassControlStyles.CreateGlassButton("🕒 编辑每节作息时间…",
-                pal.SurfaceBg, pal.TextPrimary, pal.Border, 12, new Thickness(12, 4, 12, 4), 7);
+            var timesBtn = GlassControlStyles.CreateIconButton(Icons.MakeIconText("sliders", "编辑每节作息时间…", pal.TextPrimary, 12.5, 12, 5),
+                pal.SurfaceBg, pal.TextPrimary, pal.Border, new Thickness(12, 4, 12, 4), 7);
             timesBtn.HorizontalAlignment = HorizontalAlignment.Left;
             timesBtn.Margin = new Thickness(0, 2, 0, 6);
             timesBtn.Click += delegate
@@ -1275,7 +1249,6 @@ namespace DesktopMemo
             Grid.SetColumnSpan(footer, 2);
             grid.Children.Add(footer);
 
-            dlg.Content = grid;
             return dlg.ShowDialog() == true;
         }
 
@@ -1298,22 +1271,13 @@ namespace DesktopMemo
             ThemePalette pal = ThemeService.GetPalette(cfg != null ? cfg.PanelTheme : "claude_warm", 0.98);
             UiScaleMetrics scale = ThemeService.GetScaleMetrics(cfg != null ? cfg.UiScale : "standard", cfg != null ? cfg.PanelFontSize : 13);
 
-            var dlg = new Window
-            {
-                Title = "设置各节次作息时间",
-                Width = 430,
-                Height = 520,
-                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-                Owner = owner,
-                ResizeMode = ResizeMode.NoResize,
-                Background = pal.CardBg
-            };
-            GlassControlStyles.ApplyToResources(dlg.Resources, pal, scale);
-
             var main = new Grid { Margin = new Thickness(16) };
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Border dlgOuter;
+            var dlg = GlassControlStyles.CreateBorderlessDialog(owner, "设置各节次作息时间", pal, scale, 446, 540, main, out dlgOuter);
 
             main.Children.Add(new TextBlock
             {
@@ -1421,7 +1385,6 @@ namespace DesktopMemo
 
             Grid.SetRow(footer, 2);
             main.Children.Add(footer);
-            dlg.Content = main;
             dlg.ShowDialog();
         }
     }

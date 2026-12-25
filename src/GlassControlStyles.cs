@@ -12,6 +12,50 @@ namespace DesktopMemo
 {
     public static class GlassControlStyles
     {
+        private static readonly System.Collections.Generic.Dictionary<double, ControlTemplate> _glassBtnTemplateCache =
+            new System.Collections.Generic.Dictionary<double, ControlTemplate>();
+
+        private static ControlTemplate GetOrCreateGlassButtonTemplate(double cornerRadius)
+        {
+            double key = Math.Round(cornerRadius, 2);
+            ControlTemplate cached;
+            if (_glassBtnTemplateCache.TryGetValue(key, out cached))
+            {
+                return cached;
+            }
+
+            var template = new ControlTemplate(typeof(Button));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.Name = "bd";
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(key));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            template.VisualTree = bd;
+
+            var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hoverTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.86));
+            template.Triggers.Add(hoverTrigger);
+
+            var pressedTrigger = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+            pressedTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.72));
+            template.Triggers.Add(pressedTrigger);
+
+            var disabledTrigger = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.42));
+            template.Triggers.Add(disabledTrigger);
+
+            template.Seal();
+            _glassBtnTemplateCache[key] = template;
+            return template;
+        }
+
         public static Button CreateGlassButton(string text, WpfBrush bg, WpfBrush fg, WpfBrush border, double fontSize, Thickness padding, double cornerRadius)
         {
             var btn = new Button();
@@ -25,33 +69,372 @@ namespace DesktopMemo
             btn.Padding = padding;
             btn.Cursor = Cursors.Hand;
             btn.Focusable = false;
-
-            var template = new ControlTemplate(typeof(Button));
-            var bd = new FrameworkElementFactory(typeof(Border));
-            bd.Name = "bd";
-            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
-            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
-            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-
-            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
-            cp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            cp.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            bd.AppendChild(cp);
-            template.VisualTree = bd;
-
-            var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hoverTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.86));
-            template.Triggers.Add(hoverTrigger);
-
-            var disabledTrigger = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-            disabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.42));
-            template.Triggers.Add(disabledTrigger);
-
-            btn.Template = template;
-            SpringAnimationHelper.AttachSpringPress(btn);
+            btn.Template = GetOrCreateGlassButtonTemplate(cornerRadius);
             return btn;
+        }
+
+        public static Button CreateIconButton(UIElement content, WpfBrush bg, WpfBrush fg, WpfBrush border, Thickness padding, double cornerRadius)
+        {
+            var btn = CreateGlassButton("", bg, fg, border, 12.5, padding, cornerRadius);
+            btn.Content = content;
+            return btn;
+        }
+
+        public static Button CreateIconButton(UIElement content, WpfBrush bg, WpfBrush fg, WpfBrush border, double fontSize, Thickness padding, double cornerRadius)
+        {
+            var btn = CreateGlassButton("", bg, fg, border, fontSize, padding, cornerRadius);
+            btn.Content = content;
+            return btn;
+        }
+
+        public static Window CreateBorderlessDialog(
+            Window owner,
+            string title,
+            ThemePalette pal,
+            UiScaleMetrics scale,
+            double width,
+            double? height,
+            UIElement bodyContent,
+            out Border outerBorder)
+        {
+            if (pal == null) pal = ThemeService.GetPalette("claude_warm", 0.98);
+            if (scale == null) scale = ThemeService.GetScaleMetrics("standard", 13);
+
+            var dlg = new Window
+            {
+                Title = title ?? "",
+                Width = width,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                WindowStartupLocation = (owner != null && owner.IsLoaded && owner.IsVisible) ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+                FontFamily = ThemeService.AppFontFamily,
+                Foreground = pal.TextPrimary
+            };
+            if (owner != null && owner.IsLoaded && owner.IsVisible)
+            {
+                try { dlg.Owner = owner; } catch { }
+            }
+            TextOptions.SetTextFormattingMode(dlg, TextFormattingMode.Display);
+
+            if (height.HasValue && height.Value > 0)
+            {
+                dlg.Height = height.Value;
+                dlg.SizeToContent = SizeToContent.Manual;
+            }
+            else
+            {
+                dlg.SizeToContent = SizeToContent.Height;
+            }
+
+            ApplyToResources(dlg.Resources, pal, scale);
+
+            var host = new Grid { Margin = new Thickness(12) };
+            var shadow = new DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 22,
+                ShadowDepth = 4,
+                Opacity = pal.IsDark ? 0.45 : 0.18
+            };
+            shadow.Freeze();
+
+            var shadowBackdrop = new Border
+            {
+                Background = pal.PopupBg,
+                CornerRadius = new CornerRadius(14),
+                Effect = shadow,
+                IsHitTestVisible = false
+            };
+
+            outerBorder = new Border
+            {
+                Background = pal.PopupBg,
+                BorderBrush = pal.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14),
+                ClipToBounds = true
+            };
+
+            var rootDock = new DockPanel();
+            var header = new Border
+            {
+                Background = pal.HeaderBg,
+                BorderBrush = pal.Border,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                CornerRadius = new CornerRadius(14, 14, 0, 0),
+                Padding = new Thickness(16, 10, 10, 10)
+            };
+            header.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (e.ButtonState == MouseButtonState.Pressed)
+                {
+                    try { dlg.DragMove(); } catch { }
+                }
+            };
+
+            var headerDock = new DockPanel();
+            var closeCanvas = new Canvas { Width = 24, Height = 24 };
+            closeCanvas.Children.Add(new Path
+            {
+                Data = Geometry.Parse("M 6,6 L 18,18 M 18,6 L 6,18"),
+                Stroke = pal.TextSecondary,
+                StrokeThickness = 1.9,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round
+            });
+            var closeView = new Viewbox { Width = 14, Height = 14, Child = closeCanvas };
+            var closeBtn = CreateIconButton(closeView, Brushes.Transparent, pal.TextSecondary, null, new Thickness(6, 5, 6, 5), 7);
+            closeBtn.ToolTip = "关闭 (Esc)";
+            closeBtn.Click += delegate { try { dlg.Close(); } catch { } };
+            DockPanel.SetDock(closeBtn, Dock.Right);
+            headerDock.Children.Add(closeBtn);
+
+            var titleTb = new TextBlock
+            {
+                Text = title ?? "",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = scale.HeaderFontSize - 0.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = pal.TextPrimary,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            headerDock.Children.Add(titleTb);
+            header.Child = headerDock;
+            DockPanel.SetDock(header, Dock.Top);
+            rootDock.Children.Add(header);
+
+            if (bodyContent != null)
+            {
+                rootDock.Children.Add(bodyContent);
+            }
+
+            outerBorder.Child = rootDock;
+            host.Children.Add(shadowBackdrop);
+            host.Children.Add(outerBorder);
+            dlg.Content = host;
+
+            Border capturedOuter = outerBorder;
+            dlg.Loaded += delegate
+            {
+                SpringAnimationHelper.AnimatePopIn(capturedOuter, 175);
+            };
+
+            dlg.PreviewKeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    try { dlg.Close(); } catch { }
+                    e.Handled = true;
+                }
+            };
+
+            return dlg;
+        }
+
+        public static bool ShowConfirmDialog(
+            Window owner,
+            string title,
+            string message,
+            ThemePalette pal,
+            UiScaleMetrics scale,
+            string confirmText,
+            string cancelText,
+            bool isDanger)
+        {
+            if (pal == null) pal = ThemeService.GetPalette("claude_warm", 0.98);
+            if (scale == null) scale = ThemeService.GetScaleMetrics("standard", 13);
+
+            bool confirmed = false;
+            var body = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
+
+            var contentRow = new Grid { Margin = new Thickness(0, 0, 0, 16) };
+            contentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            contentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            WpfBrush badgeBg = isDanger
+                ? ThemeService.BrushFromHexAlpha("#DC2626", pal.IsDark ? (byte)50 : (byte)26)
+                : ThemeService.BrushFromHexAlpha(pal.AccentBgHex, pal.IsDark ? (byte)50 : (byte)26);
+            WpfBrush badgeFg = isDanger
+                ? ThemeService.BrushFromHex("#DC2626")
+                : pal.AccentBg;
+
+            var iconCanvas = new Canvas { Width = 24, Height = 24 };
+            if (isDanger)
+            {
+                iconCanvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 4,7 L 20,7 M 9,7 L 9,4.5 L 15,4.5 L 15,7 M 6,7 L 7,19.5 C 7.1,20.4 7.8,21 8.7,21 L 15.3,21 C 16.2,21 16.9,20.4 17,19.5 L 18,7 M 10,11 L 10,17 M 14,11 L 14,17"),
+                    Stroke = badgeFg,
+                    StrokeThickness = 1.85,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeLineJoin = PenLineJoin.Round
+                });
+            }
+            else
+            {
+                iconCanvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 12,3.5 L 21,19.5 L 3,19.5 Z M 12,9.5 L 12,14 M 12,16.8 L 12,17"),
+                    Stroke = badgeFg,
+                    StrokeThickness = 1.85,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeLineJoin = PenLineJoin.Round
+                });
+            }
+            var iconBadge = new Border
+            {
+                Width = 36,
+                Height = 36,
+                CornerRadius = new CornerRadius(18),
+                Background = badgeBg,
+                Margin = new Thickness(0, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = new Viewbox { Width = 18, Height = 18, Child = iconCanvas }
+            };
+            Grid.SetColumn(iconBadge, 0);
+            contentRow.Children.Add(iconBadge);
+
+            var msgTb = new TextBlock
+            {
+                Text = message ?? "",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = scale.FontSize,
+                Foreground = pal.TextPrimary,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 20,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(msgTb, 1);
+            contentRow.Children.Add(msgTb);
+            body.Children.Add(contentRow);
+
+            Border outer;
+            Window dlg = CreateBorderlessDialog(owner, string.IsNullOrWhiteSpace(title) ? "请确认" : title, pal, scale, 404, null, body, out outer);
+
+            var btnRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            var cancelBtn = CreateGlassButton(
+                string.IsNullOrWhiteSpace(cancelText) ? "取消" : cancelText,
+                pal.HoverBg, pal.TextPrimary, pal.Border, scale.FontSize - 0.5, new Thickness(15, 6, 15, 6), 8);
+            cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+            cancelBtn.Click += delegate { confirmed = false; try { dlg.Close(); } catch { } };
+
+            var okBtn = CreateGlassButton(
+                string.IsNullOrWhiteSpace(confirmText) ? "确定" : confirmText,
+                isDanger ? ThemeService.BrushFromHex("#DC2626") : pal.AccentBg,
+                Brushes.White,
+                null,
+                scale.FontSize - 0.5,
+                new Thickness(16, 6, 16, 6),
+                8);
+            okBtn.FontWeight = FontWeights.SemiBold;
+            okBtn.Click += delegate { confirmed = true; try { dlg.Close(); } catch { } };
+
+            btnRow.Children.Add(cancelBtn);
+            btnRow.Children.Add(okBtn);
+            body.Children.Add(btnRow);
+
+            dlg.PreviewKeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    confirmed = true;
+                    try { dlg.Close(); } catch { }
+                    e.Handled = true;
+                }
+            };
+
+            dlg.ShowDialog();
+            return confirmed;
+        }
+
+        public static void ShowNoticeDialog(
+            Window owner,
+            string title,
+            string message,
+            ThemePalette pal,
+            UiScaleMetrics scale,
+            bool isWarning)
+        {
+            if (pal == null) pal = ThemeService.GetPalette("claude_warm", 0.98);
+            if (scale == null) scale = ThemeService.GetScaleMetrics("standard", 13);
+
+            var body = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
+
+            var contentRow = new Grid { Margin = new Thickness(0, 0, 0, 16) };
+            contentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            contentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            string iconColorHex = isWarning ? "#D97706" : pal.AccentBgHex;
+            WpfBrush badgeBg = ThemeService.BrushFromHexAlpha(iconColorHex, pal.IsDark ? (byte)50 : (byte)26);
+            WpfBrush badgeFg = ThemeService.BrushFromHex(iconColorHex);
+
+            var iconCanvas = new Canvas { Width = 24, Height = 24 };
+            iconCanvas.Children.Add(new Path
+            {
+                Data = Geometry.Parse(isWarning
+                    ? "M 12,3.5 L 21,19.5 L 3,19.5 Z M 12,9.5 L 12,14 M 12,16.8 L 12,17"
+                    : "M 12,3 A 9,9 0 1 1 11.99,3 Z M 12,11 L 12,16.5 M 12,7.8 L 12,8"),
+                Stroke = badgeFg,
+                StrokeThickness = 1.85,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round
+            });
+            var iconBadge = new Border
+            {
+                Width = 36,
+                Height = 36,
+                CornerRadius = new CornerRadius(18),
+                Background = badgeBg,
+                Margin = new Thickness(0, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = new Viewbox { Width = 18, Height = 18, Child = iconCanvas }
+            };
+            Grid.SetColumn(iconBadge, 0);
+            contentRow.Children.Add(iconBadge);
+
+            var msgTb = new TextBlock
+            {
+                Text = message ?? "",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = scale.FontSize,
+                Foreground = pal.TextPrimary,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 20,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(msgTb, 1);
+            contentRow.Children.Add(msgTb);
+            body.Children.Add(contentRow);
+
+            Border outer;
+            Window dlg = CreateBorderlessDialog(owner, string.IsNullOrWhiteSpace(title) ? "提示" : title, pal, scale, 404, null, body, out outer);
+
+            var okBtn = CreateGlassButton("知道了", pal.AccentBg, pal.AccentFg, null, scale.FontSize - 0.5, new Thickness(18, 6, 18, 6), 8);
+            okBtn.FontWeight = FontWeights.SemiBold;
+            okBtn.HorizontalAlignment = HorizontalAlignment.Right;
+            okBtn.Click += delegate { try { dlg.Close(); } catch { } };
+            body.Children.Add(okBtn);
+
+            dlg.PreviewKeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    try { dlg.Close(); } catch { }
+                    e.Handled = true;
+                }
+            };
+
+            dlg.ShowDialog();
         }
 
         public static void ApplyToResources(ResourceDictionary res, ThemePalette pal, UiScaleMetrics scale)

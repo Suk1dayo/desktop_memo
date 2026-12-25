@@ -212,7 +212,7 @@ namespace DesktopMemo
             }
             if (validPaths.Count == 0)
             {
-                MessageBox.Show("本地暂未找到可预览的附件图片（如刚刚开启同步，请稍候自动下载完成）。", "图片预览", MessageBoxButton.OK, MessageBoxImage.Information);
+                GlassControlStyles.ShowNoticeDialog(owner, "图片预览", "本地暂未找到可预览的附件图片（如刚刚开启同步，请稍候自动下载完成）。", ThemeService.GetPalette(themeKey, 0.98), ThemeService.GetScaleMetrics("standard", 13), false);
                 return;
             }
 

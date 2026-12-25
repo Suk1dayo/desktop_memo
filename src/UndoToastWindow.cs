@@ -87,8 +87,8 @@ namespace DesktopMemo
             Grid.SetColumn(undoBtn, 1);
             row.Children.Add(undoBtn);
 
-            var closeBtn = GlassControlStyles.CreateGlassButton("✕",
-                Brushes.Transparent, pal.TextSecondary, null, 12, new Thickness(5, 2, 5, 2), 6);
+            var closeBtn = GlassControlStyles.CreateIconButton(Icons.Make("close", 12, pal.TextSecondary),
+                Brushes.Transparent, pal.TextSecondary, null, new Thickness(5, 3, 5, 3), 6);
             closeBtn.VerticalAlignment = VerticalAlignment.Center;
             closeBtn.Click += delegate
             {

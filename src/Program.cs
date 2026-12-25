@@ -104,6 +104,7 @@ namespace DesktopMemo
                 };
 
                 controller = new TrayAndAppController(storage);
+                controller.UseAsyncDiskSave = true;
 
                 var listenerThread = new Thread(delegate()
                 {

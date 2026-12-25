@@ -31,6 +31,9 @@ namespace DesktopMemo
             RunTest("V21TimetableVoiceAndHotkeys", TestV21Features);
             RunTest("V3Beta1CloudAndUpdate", TestV3Beta1CloudAndUpdate);
             RunTest("V313ParcelsAndSyncMetadata", TestV313ParcelsAndSyncMetadata);
+            RunTest("V4Phase1ShellAndIcons", TestV4Phase1ShellAndIcons);
+            RunTest("V4Phase2And3Features", TestV4Phase2And3Features);
+            RunTest("V4Phase4ReleaseGate", TestV4Phase4ReleaseGate);
 
             string summary = string.Format("SUMMARY: passed={0}, failed={1}\r\n", _passed, _failed);
             _log.Append(summary);
@@ -310,8 +313,8 @@ namespace DesktopMemo
                 var undoToast = new UndoToastWindow("测试日程", "claude_warm");
 
                 AssertTrue(dash != null && sticky != null && dlg != null && chatDlg != null && toast != null && undoToast != null, "All WPF windows constructed");
-                AssertEqual("3.13.0", AppMeta.Version, "AppMeta.Version must be 3.13.0");
-                AssertEqual("v3.13", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.13");
+                AssertEqual("4.0.0", AppMeta.Version, "AppMeta.Version must be 4.0.0");
+                AssertEqual("v4.0", AppMeta.VersionTag, "AppMeta.VersionTag must be v4.0");
                 AssertEqual(System.Windows.ResizeMode.CanResize, dash.ResizeMode, "Dashboard ResizeMode must be CanResize");
                 AssertEqual(System.Windows.ResizeMode.CanResize, sticky.ResizeMode, "Sticky ResizeMode must be CanResize");
                 AssertEqual(System.Windows.WindowStyle.None, dash.WindowStyle, "Dashboard WindowStyle must be None (no Win32 close button)");
@@ -867,7 +870,7 @@ namespace DesktopMemo
 
         private static void TestV3Beta1CloudAndUpdate()
         {
-            AssertEqual("v3.13", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.13");
+            AssertEqual("v4.0", AppMeta.VersionTag, "AppMeta.VersionTag must be v4.0");
             AssertTrue(!string.IsNullOrWhiteSpace(AppMeta.BuiltInCloudServerUrl), "AppMeta.BuiltInCloudServerUrl must be populated");
             AssertEqual("https://gyer.top", CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl), "BuiltInCloudServerUrl must default to https://gyer.top");
             AssertEqual(true, CloudSyncService.HasVersionDifference("3.12.1", "v3.12"), "3.12.1 differs from v3.12");
@@ -937,8 +940,8 @@ namespace DesktopMemo
 
         private static void TestV313ParcelsAndSyncMetadata()
         {
-            AssertEqual("3.13.0", AppMeta.Version, "AppMeta.Version bumped to 3.13.0");
-            AssertEqual("v3.13", AppMeta.VersionTag, "AppMeta.VersionTag bumped to v3.13");
+            AssertEqual("4.0.0", AppMeta.Version, "AppMeta.Version bumped to 4.0.0");
+            AssertEqual("v4.0", AppMeta.VersionTag, "AppMeta.VersionTag bumped to v4.0");
 
             ParcelSmsParseResult p1 = ParcelSmsParser.Parse("【菜鸟驿站】您的包裹已到学生活动中心驿站，凭取件码 3-2-1048 及时领取。");
             AssertTrue(p1 != null, "SMS parser should parse Cainiao SMS");
@@ -985,6 +988,277 @@ namespace DesktopMemo
                 AppData reloaded = storage.LoadData();
                 AssertEqual(1, reloaded.Parcels.Count, "Parcel persisted across reload");
                 AssertEqual("A-12-09", reloaded.Parcels[0].Code, "Parcel code roundtrip");
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void TestV4Phase1ShellAndIcons()
+        {
+            // 1. All vector icons construct cleanly
+            AssertTrue(Icons.AllKeys.Length >= 40, "Icons library contains full vector set");
+            for (int i = 0; i < Icons.AllKeys.Length; i++)
+            {
+                System.Windows.FrameworkElement el = Icons.Make(Icons.AllKeys[i], 16, System.Windows.Media.Brushes.Black);
+                AssertTrue(el != null, "Icon constructs cleanly: " + Icons.AllKeys[i]);
+                Icons.SetStroke(el, System.Windows.Media.Brushes.Red);
+            }
+
+            // Headless-safe circular reveal callback invocation
+            bool revealed = false;
+            var host = new System.Windows.Controls.Grid();
+            var overlay = new System.Windows.Controls.Grid();
+            SpringAnimationHelper.AnimateCircularThemeReveal(host, overlay, new System.Windows.Point(0, 0), delegate { revealed = true; }, 340);
+            AssertEqual(true, revealed, "AnimateCircularThemeReveal invokes callback safely in headless mode");
+
+            // 2. Taskbar default + legacy migration + persistence
+            string tempDir = Path.Combine(Path.GetTempPath(), "DesktopMemo_V4P1_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                var storage = new StorageService(tempDir);
+                AppConfig cfg = storage.LoadConfig();
+                AssertEqual(true, cfg.ShowMainWindowInTaskbar, "ShowMainWindowInTaskbar defaults to true");
+                AssertEqual(false, cfg.SidebarCollapsed, "SidebarCollapsed defaults to false");
+
+                cfg.ShowMainWindowInTaskbar = false;
+                storage.SaveConfig(cfg);
+                AppConfig reloadedFalse = storage.LoadConfig();
+                AssertEqual(false, reloadedFalse.ShowMainWindowInTaskbar, "ShowMainWindowInTaskbar=false persists");
+
+                // Legacy JSON without ShowMainWindowInTaskbar migrates to true
+                File.WriteAllText(storage.ConfigFilePath, "{\"PanelTheme\":\"claude_warm\",\"PanelVisible\":true}", new UTF8Encoding(false));
+                AppConfig migrated = storage.LoadConfig();
+                AssertEqual(true, migrated.ShowMainWindowInTaskbar, "Legacy config migrates ShowMainWindowInTaskbar to true");
+
+                // 3. Dashboard v4 shell smoke, sidebar collapse, tabs, theme switch & IME style stability
+                var controller = new TrayAndAppController(storage);
+                var dash = new DashboardWindow(controller);
+                AssertEqual(true, dash.ShowInTaskbar, "Dashboard ShowInTaskbar matches default true");
+                AssertEqual(System.Windows.WindowStyle.None, dash.WindowStyle, "Dashboard remains borderless");
+
+                object beforeTb = dash.Resources[typeof(System.Windows.Controls.TextBox)];
+                dash.ApplyThemeAndRefreshAll();
+                object afterTb = dash.Resources[typeof(System.Windows.Controls.TextBox)];
+                AssertTrue(object.ReferenceEquals(beforeTb, afterTb), "Unchanged theme keeps cached TextBox Style");
+
+                dash.ToggleSidebarCollapsed();
+                AssertEqual(true, controller.Config.SidebarCollapsed, "Sidebar toggles to collapsed");
+                dash.ToggleSidebarCollapsed();
+                AssertEqual(false, controller.Config.SidebarCollapsed, "Sidebar toggles back to expanded");
+
+                dash.OpenSettingsTab();
+                AssertEqual(5, dash.ActiveTabIndex, "OpenSettingsTab switches to tab 5");
+
+                controller.Config.PanelTheme = "linear_dark";
+                dash.ApplyThemeAndRefreshAll();
+                object darkTb = dash.Resources[typeof(System.Windows.Controls.TextBox)];
+                AssertTrue(!object.ReferenceEquals(beforeTb, darkTb), "Switching to linear_dark refreshes TextBox Style");
+
+                // 4. Unified borderless dialog helper
+                System.Windows.Controls.Border outer;
+                System.Windows.Window dlg = GlassControlStyles.CreateBorderlessDialog(
+                    dash,
+                    "测试弹窗",
+                    ThemeService.GetPalette("claude_warm", 0.98),
+                    ThemeService.GetScaleMetrics("standard", 13),
+                    420,
+                    null,
+                    new System.Windows.Controls.TextBlock { Text = "body" },
+                    out outer);
+                AssertEqual(System.Windows.WindowStyle.None, dlg.WindowStyle, "Borderless dialog WindowStyle must be None");
+                AssertEqual(true, dlg.AllowsTransparency, "Borderless dialog AllowsTransparency must be true");
+                AssertTrue(outer != null, "Borderless dialog returns outer border");
+                dlg.Close();
+                dash.Close();
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void TestV4Phase2And3Features()
+        {
+            // 1. Rapid circular reveal calls never throw and always invoke callback
+            var host = new System.Windows.Controls.Grid();
+            var overlay = new System.Windows.Controls.Grid();
+            int revealCalls = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                SpringAnimationHelper.AnimateCircularThemeReveal(host, overlay, new System.Windows.Point(10, 10), delegate { revealCalls++; }, 260);
+            }
+            AssertEqual(6, revealCalls, "Rapid circular reveal calls all execute cleanly");
+
+            // 2. Sticky note magnetic snapping math
+            var workArea = new System.Windows.Rect(0, 0, 1920, 1040);
+            var snapEdge = StickyNoteWindow.ComputeMagneticSnapPosition(new System.Windows.Rect(6, 5, 300, 320), workArea, null, 10);
+            AssertEqual(0.0, snapEdge.X, "Magnetic snap snaps left edge to workArea.Left");
+            AssertEqual(0.0, snapEdge.Y, "Magnetic snap snaps top edge to workArea.Top");
+
+            var siblings = new List<System.Windows.Rect> { new System.Windows.Rect(400, 100, 300, 320) };
+            var snapSibling = StickyNoteWindow.ComputeMagneticSnapPosition(new System.Windows.Rect(712, 104, 300, 320), workArea, siblings, 10);
+            AssertEqual(706.0, snapSibling.X, "Magnetic snap docks sticky side-by-side (6px gap)");
+            AssertEqual(100.0, snapSibling.Y, "Magnetic snap aligns sticky top edges");
+
+            // 3. Filter mode label for parcels sticky
+            AssertEqual("取件盒", StickyNote.GetFilterModeLabel("parcels"), "Parcels sticky mode label");
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "DesktopMemo_V4P2_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                var storage = new StorageService(tempDir);
+                var controller = new TrayAndAppController(storage);
+                controller.Data.Tasks.Clear();
+
+                var t1 = new MemoTask { Title = "Drawer测试待办", Quadrant = 1 };
+                controller.AddTask(t1);
+                AssertEqual(1, controller.Data.Tasks.Count, "Task added");
+
+                // 4. Unified Undo: complete -> undo, delete -> undo, clear completed -> undo
+                controller.ToggleTaskCompleted(t1.Id, true);
+                AssertEqual(true, controller.Data.Tasks[0].Completed, "Task marked completed");
+                AssertEqual(true, controller.CanUndoLastAction, "Undo available after complete");
+                controller.UndoLastAction();
+                AssertEqual(false, controller.Data.Tasks[0].Completed, "Undo restores completed task");
+
+                controller.RequestDeleteTask(t1.Id, null);
+                AssertEqual(0, controller.Data.Tasks.Count, "Zero-dialog delete removes task immediately");
+                AssertEqual(true, controller.CanUndoLastAction, "Undo available after delete");
+                controller.UndoLastAction();
+                AssertEqual(1, controller.Data.Tasks.Count, "Undo restores deleted task");
+
+                controller.ToggleTaskCompleted(t1.Id, true);
+                controller.ClearCompletedTasks();
+                AssertEqual(0, controller.Data.Tasks.Count, "ClearCompletedTasks removes completed");
+                AssertEqual(true, controller.CanUndoLastAction, "Undo available after clear completed");
+                controller.UndoLastAction();
+                AssertEqual(1, controller.Data.Tasks.Count, "Undo resurrects cleared completed task");
+
+                // 5. TaskDetailDrawer open, edit, close
+                var drawer = new TaskDetailDrawer(controller);
+                drawer.OpenForTask(t1);
+                AssertEqual(true, drawer.IsOpen, "TaskDetailDrawer opens");
+                AssertEqual(t1.Id, drawer.CurrentTaskId, "TaskDetailDrawer tracks task id");
+                drawer.CloseDrawer(false);
+                AssertEqual(false, drawer.IsOpen, "TaskDetailDrawer closes");
+
+                // 6. StickyNote WindowShade & parcels mode smoke
+                var pNote = new StickyNote { Title = "取件盒", FilterMode = "parcels", Width = 310, Height = 340 };
+                controller.Data.Parcels.Add(new ParcelItem { Code = "B-2-8899", Station = "南门驿站", Courier = "顺丰" });
+                var sticky = new StickyNoteWindow(pNote, controller);
+                sticky.ApplyThemeAndContent();
+                sticky.ToggleWindowShade();
+                AssertEqual(true, pNote.Collapsed, "WindowShade collapses sticky note");
+                sticky.ToggleWindowShade();
+                AssertEqual(false, pNote.Collapsed, "WindowShade expands sticky note");
+                sticky.Close();
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void TestV4Phase4ReleaseGate()
+        {
+            // 1. SlashEffectAdorner invokes callback cleanly in headless mode (enabled & disabled)
+            int doneCount = 0;
+            var dummyCard = new System.Windows.Controls.Border();
+            SlashEffectAdorner.PlaySlashAndCollapse(dummyCard, System.Windows.Media.Colors.Coral, false, delegate { doneCount++; });
+            SlashEffectAdorner.PlaySlashAndCollapse(dummyCard, System.Windows.Media.Colors.Coral, true, delegate { doneCount++; });
+            AssertEqual(2, doneCount, "SlashEffectAdorner fires completion cleanly in headless mode");
+
+            // 2. EnableSlashAnimation config default, persistence & legacy migration
+            string tempDir = Path.Combine(Path.GetTempPath(), "DesktopMemo_V40_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                var storage = new StorageService(tempDir);
+                AppConfig cfg = storage.LoadConfig();
+                AssertEqual(true, cfg.EnableSlashAnimation, "EnableSlashAnimation defaults to true");
+                cfg.EnableSlashAnimation = false;
+                storage.SaveConfig(cfg);
+                AssertEqual(false, storage.LoadConfig().EnableSlashAnimation, "EnableSlashAnimation=false persists");
+
+                File.WriteAllText(storage.ConfigFilePath, "{\"PanelTheme\":\"claude_warm\"}", new UTF8Encoding(false));
+                AssertEqual(true, storage.LoadConfig().EnableSlashAnimation, "Legacy config migrates EnableSlashAnimation to true");
+
+                // 3. SpotlightCaptureWindow SMS parcel detection & task entry
+                var controller = new TrayAndAppController(storage);
+                controller.Data.Tasks.Clear();
+                controller.Data.Parcels.Clear();
+
+                var spot = new SpotlightCaptureWindow(controller);
+                spot.SetInputTextForTest("【菜鸟驿站】取件码 4-1-2039，请到东门驿站领取");
+                AssertEqual(true, spot.IsParcelModeDetected, "Spotlight auto-detects parcel SMS");
+                AssertEqual(true, spot.SubmitCurrentInput(), "Spotlight submits parcel");
+                AssertEqual(1, controller.Data.Parcels.Count, "Parcel added via Spotlight");
+                AssertEqual("4-1-2039", controller.Data.Parcels[0].Code, "Spotlight parcel code matches");
+
+                spot.SetInputTextForTest("准备明早周会 PPT");
+                AssertEqual(false, spot.IsParcelModeDetected, "Spotlight switches back to task mode");
+                AssertEqual(true, spot.SubmitCurrentInput(), "Spotlight submits task");
+                AssertEqual(1, controller.Data.Tasks.Count, "Task added via Spotlight");
+                AssertEqual("准备明早周会 PPT", controller.Data.Tasks[0].Title, "Spotlight task title matches");
+                spot.SafeClose();
+
+                // 4. StickyNoteWindow live opacity updates note opacity without exception
+                var note = new StickyNote { Title = "透明测试", Opacity = 0.96 };
+                var sticky = new StickyNoteWindow(note, controller);
+                sticky.ApplyLiveOpacity(0.62);
+                AssertTrue(Math.Abs(note.Opacity - 0.62) < 0.01, "ApplyLiveOpacity updates note opacity immediately");
+                sticky.Close();
+
+                // 5. Redesigned CloudAccountDialog constructs cleanly in both logged-out and logged-in states
+                controller.Config.CloudAuthToken = "";
+                controller.Config.CloudUserEmail = "";
+                var dlgOut = new CloudAccountDialog(controller, null);
+                AssertTrue(dlgOut != null, "Redesigned CloudAccountDialog constructs in logged-out state");
+                dlgOut.Close();
+
+                controller.Config.CloudAuthToken = "selftest_token";
+                controller.Config.CloudUserEmail = "selftest@example.com";
+                controller.Config.CloudUserNickname = "SelfTest";
+                controller.Config.CloudLastSyncIso = "2026-12-26 00:00";
+                var dlgIn = new CloudAccountDialog(controller, null);
+                AssertTrue(dlgIn != null, "Redesigned CloudAccountDialog constructs in logged-in state");
+                dlgIn.Close();
+
+                // 6. Rapid repeated two-stage theme wave calls execute safely and leave overlay collapsed
+                var waveHost = new System.Windows.Controls.Grid();
+                var waveOverlay = new System.Windows.Controls.Grid();
+                int waveSwaps = 0;
+                for (int w = 0; w < 8; w++)
+                {
+                    SpringAnimationHelper.AnimateCircularThemeReveal(
+                        waveHost,
+                        waveOverlay,
+                        new System.Windows.Point(24, 24),
+                        delegate { waveSwaps++; },
+                        180,
+                        System.Windows.Media.Color.FromRgb(17, 19, 24),
+                        System.Windows.Media.Color.FromRgb(201, 100, 66));
+                }
+                AssertEqual(8, waveSwaps, "Rapid two-stage circular theme wave calls execute cleanly");
+                AssertEqual(System.Windows.Visibility.Collapsed, waveOverlay.Visibility, "Theme wave overlay stays collapsed after completion");
+
+                // 7. Dashboard Tasks page defaults to AI smart input mode
+                var dashAi = new DashboardWindow(controller);
+                AssertEqual(true, dashAi.QuickAiModeEnabled, "Dashboard Tasks quick bar defaults to AI mode");
+                dashAi.Close();
+
+                // 8. Unified theme-matched TrayMenuWindow constructs cleanly in both light and dark themes
+                controller.Config.PanelTheme = "claude_warm";
+                var trayLight = new TrayMenuWindow(controller);
+                AssertEqual(System.Windows.WindowStyle.None, trayLight.WindowStyle, "TrayMenuWindow is borderless");
+                AssertEqual(true, trayLight.AllowsTransparency, "TrayMenuWindow supports transparency");
+                trayLight.SafeClose();
+
+                controller.Config.PanelTheme = "linear_dark";
+                var trayDark = new TrayMenuWindow(controller);
+                AssertEqual(System.Windows.WindowStyle.None, trayDark.WindowStyle, "Dark TrayMenuWindow is borderless");
+                trayDark.SafeClose();
             }
             finally
             {

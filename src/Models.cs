@@ -8,8 +8,8 @@ namespace DesktopMemo
 {
     public static partial class AppMeta
     {
-        public const string Version = "3.13.0";
-        public const string VersionTag = "v3.13";
+        public const string Version = "4.0.0";
+        public const string VersionTag = "v4.0";
     }
 
     public class DeadlineDisplayInfo
@@ -311,6 +311,7 @@ namespace DesktopMemo
             {
                 case "all": return "全部日程";
                 case "timetable": return "今日课表";
+                case "parcels": return "取件盒";
                 case "q1": return "Q1 重要紧急";
                 case "q2": return "Q2 重要不紧急";
                 case "q3": return "Q3 紧急不重要";
@@ -1316,6 +1317,9 @@ namespace DesktopMemo
         public bool PanelLocked { get; set; }
         public bool PanelCollapsed { get; set; }
         public bool PanelVisible { get; set; }
+        public bool ShowMainWindowInTaskbar { get; set; }
+        public bool SidebarCollapsed { get; set; }
+        public bool EnableSlashAnimation { get; set; }
 
         public string SortBy { get; set; } // ai, ddl, quadrant, created
         public bool AutoStart { get; set; }
@@ -1371,8 +1375,8 @@ namespace DesktopMemo
             DisplayMode = "both";
             PanelLeft = 400;
             PanelTop = 64;
-            PanelWidth = 890;
-            PanelHeight = 630;
+            PanelWidth = 980;
+            PanelHeight = 660;
             PanelTheme = "claude_warm";
             PanelOpacity = 0.96;
             GlassTransparency = 0.96;
@@ -1383,6 +1387,9 @@ namespace DesktopMemo
             PanelLocked = false;
             PanelCollapsed = false;
             PanelVisible = true;
+            ShowMainWindowInTaskbar = true;
+            SidebarCollapsed = false;
+            EnableSlashAnimation = true;
 
             SortBy = "ai";
             AutoStart = false;

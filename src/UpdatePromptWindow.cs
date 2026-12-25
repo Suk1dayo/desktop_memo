@@ -50,7 +50,7 @@ namespace DesktopMemo
 
             var titleTb = new TextBlock
             {
-                Text = "✨ 发现新版本可更新",
+                Text = "发现新版本可更新",
                 FontSize = 18,
                 FontWeight = FontWeights.Bold,
                 Foreground = pal.TextPrimary,
@@ -194,7 +194,7 @@ namespace DesktopMemo
                 _downloadBtn.IsEnabled = true;
                 _skipBtn.IsEnabled = true;
                 _laterBtn.IsEnabled = true;
-                _statusText.Text = "⚠ 下载失败：" + ex.Message;
+                _statusText.Text = "下载失败：" + ex.Message;
             }
         }
     }

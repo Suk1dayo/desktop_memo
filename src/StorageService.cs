@@ -266,6 +266,25 @@ namespace DesktopMemo
             }
         }
 
+        public string SerializeDataCompact(AppData data)
+        {
+            if (data == null) return "{}";
+            data.SchemaVersion = 3;
+            var ser = CreateSerializer();
+            return ser.Serialize(data);
+        }
+
+        public void WriteRawDataJsonAtomic(string rawJson)
+        {
+            if (string.IsNullOrEmpty(rawJson)) return;
+            lock (_fileLock)
+            {
+                EnsureDirectories();
+                string pretty = FormatJson(rawJson);
+                WriteAllTextAtomic(DataFilePath, pretty);
+            }
+        }
+
         public AppConfig LoadConfig()
         {
             lock (_fileLock)
@@ -295,6 +314,14 @@ namespace DesktopMemo
                     if (!json.Contains("\"HasCompletedOnboarding\""))
                     {
                         loaded.HasCompletedOnboarding = true;
+                    }
+                    if (!json.Contains("\"ShowMainWindowInTaskbar\""))
+                    {
+                        loaded.ShowMainWindowInTaskbar = true;
+                    }
+                    if (!json.Contains("\"EnableSlashAnimation\""))
+                    {
+                        loaded.EnableSlashAnimation = true;
                     }
                     NormalizeConfig(loaded);
                     return loaded;
