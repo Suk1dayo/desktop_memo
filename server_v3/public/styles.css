@@ -1367,6 +1367,13 @@ dialog::backdrop {
   gap: 4px;
   color: var(--text-muted);
 }
+.psb-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
 .footer-meta-row {
   display: flex;
   align-items: center;

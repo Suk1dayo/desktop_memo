@@ -551,6 +551,16 @@ async function runTests() {
     assert.ok(adminHtmlText.includes('id="profPsbNumber"'), '/admin must include PSB number input');
     assert.ok(adminHtmlText.includes('id="profPsbCode"'), '/admin must include PSB code input');
 
+    const beianPngRes = await fetch(`${baseUrl}/beian.png`);
+    assert.equal(beianPngRes.status, 200);
+    assert.equal(beianPngRes.headers.get('content-type'), 'image/png', '/beian.png must be served as image/png');
+    const homeHtmlRes = await fetch(`${baseUrl}/?home=1`);
+    assert.equal(homeHtmlRes.status, 200);
+    const homeHtmlText = await homeHtmlRes.text();
+    assert.ok(homeHtmlText.includes('https://beian.mps.gov.cn/#/query/webSearch?code=11010802051967'), '/ must embed official PSB link');
+    assert.ok(homeHtmlText.includes('京公网安备11010802051967号'), '/ must embed official PSB text');
+    assert.ok(homeHtmlText.includes('/beian.png'), '/ must embed /beian.png emblem');
+
     const blockedReg = await jsonReq(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: { email: 'bob@example.com', emailCode: '123456', password: 'Password123!' },

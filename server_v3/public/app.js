@@ -295,16 +295,12 @@
       if ($('icpLink') && f.icpUrl) $('icpLink').href = f.icpUrl;
       if ($('icpSampleTag')) $('icpSampleTag').classList.toggle('hidden', !f.isSampleIcp);
 
-      if ($('psbLink')) {
-        if (f.psbNumber) {
-          $('psbLink').classList.remove('hidden');
-          $('psbText').textContent = f.psbNumber;
-          const psbCode = f.psbCode || (String(f.psbNumber).match(/\d{10,}/)?.[0] || '');
-          const basePsb = f.psbUrl || 'https://beian.mps.gov.cn/#/query/webSearch?code=';
-          $('psbLink').href = psbCode ? `${basePsb}${encodeURIComponent(psbCode)}` : basePsb;
-        } else {
-          $('psbLink').classList.add('hidden');
-        }
+      if ($('psbLink') && f.psbNumber) {
+        $('psbLink').classList.remove('hidden');
+        $('psbText').textContent = f.psbNumber;
+        const psbCode = f.psbCode || (String(f.psbNumber).match(/\d{10,}/)?.[0] || '');
+        const basePsb = f.psbUrl || 'https://beian.mps.gov.cn/#/query/webSearch?code=';
+        $('psbLink').href = psbCode ? `${basePsb}${encodeURIComponent(psbCode)}` : basePsb;
       }
 
       if ($('copyrightText')) {
