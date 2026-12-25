@@ -159,6 +159,8 @@
     $('profSiteName').value = f.siteName || '';
     $('profOwnerName').value = f.ownerName || '';
     $('profIcpNumber').value = f.icpNumber || '';
+    if ($('profPsbNumber')) $('profPsbNumber').value = f.psbNumber || '';
+    if ($('profPsbCode')) $('profPsbCode').value = f.psbCode || '';
     $('profContactEmail').value = f.contactEmail || '';
     $('profPublicUrl').value = s.publicBaseUrl || '';
     $('profAdminEmails').value = Array.isArray(a.emails) ? a.emails.join(', ') : '';
@@ -370,6 +372,9 @@
           .filter(Boolean);
         const passInput = $('profSmtpPass').value.trim();
         const wxSecretInput = $('profWxMiniAppSecret') ? $('profWxMiniAppSecret').value.trim() : '';
+        const psbNumber = $('profPsbNumber') ? $('profPsbNumber').value.trim() : '';
+        const psbCodeRaw = $('profPsbCode') ? $('profPsbCode').value.trim() : '';
+        const psbCode = psbCodeRaw || (psbNumber.match(/\d{10,}/)?.[0] || '');
         await api('/api/admin/profile', {
           method: 'PUT',
           body: JSON.stringify({
@@ -379,6 +384,8 @@
               siteName: $('profSiteName').value.trim(),
               ownerName: $('profOwnerName').value.trim(),
               icpNumber: $('profIcpNumber').value.trim(),
+              psbNumber,
+              psbCode,
               contactEmail: $('profContactEmail').value.trim(),
               reviewMode: $('profReviewMode').checked,
               isSampleIcp: $('profSampleIcp').checked,

@@ -11,7 +11,7 @@
   </script>
   <title>远程管理后台 · DesktopMemo</title>
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="stylesheet" href="/styles.css?v=3.12.2">
+  <link rel="stylesheet" href="/styles.css?v=3.12.7">
   <link rel="stylesheet" href="/christmas.css?v=3.12.6">
 </head>
 <body>
@@ -176,6 +176,16 @@
           </div>
           <div class="form-row-2">
             <div class="field">
+              <label for="profPsbNumber">公安备案号（选填）</label>
+              <input id="profPsbNumber" type="text" placeholder="京公网安备1101XXXXXXXXXX号">
+            </div>
+            <div class="field">
+              <label for="profPsbCode">公安备案数字编号（留空自动提取）</label>
+              <input id="profPsbCode" type="text" inputmode="numeric" placeholder="1101XXXXXXXXXX">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
               <label for="profPublicUrl">公网域名 URL</label>
               <input id="profPublicUrl" type="url" placeholder="https://example.com">
             </div>
@@ -271,6 +281,6 @@
 
   <script src="/theme-fx.js?v=3.12"></script>
   <script src="/christmas.js?v=3.12.6"></script>
-  <script src="/admin.js?v=3.12"></script>
+  <script src="/admin.js?v=3.12.7"></script>
 </body>
 </html>

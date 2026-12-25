@@ -528,9 +528,28 @@ async function runTests() {
         'User-Agent': 'SmokeTest/1.0',
         'X-Admin-CSRF': elevateJson.csrfToken,
       },
-      body: { filing: { reviewMode: true, icpNumber: '京ICP备2026000001号-1', isSampleIcp: false } },
+      body: {
+        filing: {
+          reviewMode: true,
+          icpNumber: '京ICP备2026000001号-1',
+          psbNumber: '京公网安备11010802099999号',
+          psbCode: '11010802099999',
+          isSampleIcp: false,
+        },
+      },
     });
     assert.equal(profUpdate.status, 200);
+
+    const psbMetaRes = await jsonReq(baseUrl, '/api/site-meta');
+    assert.equal(psbMetaRes.status, 200);
+    assert.equal(psbMetaRes.json.filing.psbNumber, '京公网安备11010802099999号');
+    assert.equal(psbMetaRes.json.filing.psbCode, '11010802099999');
+
+    const adminHtmlRes = await fetch(`${baseUrl}/admin`);
+    assert.equal(adminHtmlRes.status, 200);
+    const adminHtmlText = await adminHtmlRes.text();
+    assert.ok(adminHtmlText.includes('id="profPsbNumber"'), '/admin must include PSB number input');
+    assert.ok(adminHtmlText.includes('id="profPsbCode"'), '/admin must include PSB code input');
 
     const blockedReg = await jsonReq(baseUrl, '/api/auth/register', {
       method: 'POST',
