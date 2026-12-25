@@ -202,7 +202,7 @@ async function createServer(options = {}) {
         sendJson(res, 200, {
           ok: true,
           service: 'desktopmemo-cloud',
-          version: '3.12.0',
+          version: '3.13.0',
           time: new Date().toISOString(),
         });
         return;
@@ -214,7 +214,7 @@ async function createServer(options = {}) {
         const wxCfg = getWeChatConfig(ctx);
         sendJson(res, 200, {
           ok: true,
-          version: '3.12.0',
+          version: '3.13.0',
           reviewMode: Boolean(filing.reviewMode),
           smtpConfigured: Boolean(smtp.enabled && smtp.host && smtp.user && smtp.pass),
           wechatLogin: {

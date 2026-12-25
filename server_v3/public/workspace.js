@@ -241,6 +241,72 @@
     }
   }
 
+  /* 弹窗背景滚动锁（防止手机端打开弹窗后滑动底层页面） */
+  let scrollLockY = 0;
+  let bodyScrollLocked = false;
+  function syncBodyScrollLock() {
+    const anyOpen = Boolean(document.querySelector('dialog[open]'));
+    if (anyOpen && !bodyScrollLocked) {
+      scrollLockY = window.scrollY || window.pageYOffset || 0;
+      bodyScrollLocked = true;
+      document.documentElement.classList.add('dm-modal-open');
+      document.body.classList.add('dm-modal-open');
+      document.body.style.top = `${-scrollLockY}px`;
+    } else if (!anyOpen && bodyScrollLocked) {
+      bodyScrollLocked = false;
+      document.documentElement.classList.remove('dm-modal-open');
+      document.body.classList.remove('dm-modal-open');
+      document.body.style.top = '';
+      window.scrollTo({ top: scrollLockY, left: 0, behavior: 'instant' });
+    }
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function clearSourceSelected(dialogEl) {
+    if (dialogEl && dialogEl._originEl) {
+      dialogEl._originEl.classList.remove('is-source-selected');
+      dialogEl._originEl = null;
+    }
+  }
+
+  /* FLIP 从被点击的卡片展开弹出详情弹窗 */
+  function openDialogFromElement(dialogEl, sourceEl) {
+    if (!dialogEl) return;
+    document.querySelectorAll('.is-source-selected').forEach((el) => el.classList.remove('is-source-selected'));
+    const validSrc = sourceEl && sourceEl.isConnected ? sourceEl : null;
+    let srcRect = null;
+    if (validSrc) {
+      validSrc.classList.add('is-source-selected');
+      srcRect = validSrc.getBoundingClientRect();
+    }
+    dialogEl._originEl = validSrc;
+    if (!dialogEl.open) dialogEl.showModal();
+    syncBodyScrollLock();
+
+    if (srcRect && !prefersReducedMotion() && typeof dialogEl.animate === 'function' && !dialogEl.classList.contains('ws-drawer-dialog')) {
+      const dlgRect = dialogEl.getBoundingClientRect();
+      if (dlgRect.width > 0 && dlgRect.height > 0) {
+        const dx = (srcRect.left + srcRect.width * 0.5) - (dlgRect.left + dlgRect.width * 0.5);
+        const dy = (srcRect.top + srcRect.height * 0.5) - (dlgRect.top + dlgRect.height * 0.5);
+        const sx = Math.max(0.3, Math.min(1, srcRect.width / dlgRect.width));
+        const sy = Math.max(0.16, Math.min(1, srcRect.height / dlgRect.height));
+        dialogEl.getAnimations().forEach((a) => {
+          try { a.cancel(); } catch {}
+        });
+        dialogEl.animate(
+          [
+            { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.72 },
+            { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
+          ],
+          { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
+    }
+  }
+
   /* Top-Layer Dialog 动画 + Light Dismiss Fallback */
   let supportsDisplayTransitionCache;
   function canTransitionDisplay() {
@@ -264,6 +330,34 @@
 
   async function closeTopLayer(dialogEl) {
     if (!dialogEl || !dialogEl.open) return;
+    const originEl = dialogEl._originEl;
+    if (
+      originEl &&
+      originEl.isConnected &&
+      !prefersReducedMotion() &&
+      typeof dialogEl.animate === 'function' &&
+      !dialogEl.classList.contains('ws-drawer-dialog')
+    ) {
+      const srcRect = originEl.getBoundingClientRect();
+      const dlgRect = dialogEl.getBoundingClientRect();
+      if (dlgRect.width > 0 && dlgRect.height > 0 && srcRect.width > 0 && srcRect.height > 0) {
+        const dx = (srcRect.left + srcRect.width * 0.5) - (dlgRect.left + dlgRect.width * 0.5);
+        const dy = (srcRect.top + srcRect.height * 0.5) - (dlgRect.top + dlgRect.height * 0.5);
+        const sx = Math.max(0.3, Math.min(1, srcRect.width / dlgRect.width));
+        const sy = Math.max(0.16, Math.min(1, srcRect.height / dlgRect.height));
+        const anim = dialogEl.animate(
+          [
+            { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
+            { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0 },
+          ],
+          { duration: 180, easing: 'cubic-bezier(0.4, 0, 1, 1)' }
+        );
+        await Promise.race([anim.finished.catch(() => {}), new Promise((r) => setTimeout(r, 200))]);
+      }
+      dialogEl.close();
+      return;
+    }
+
     if (!supportsTopLayerExit()) {
       dialogEl.setAttribute('data-closing', '');
       const animations = dialogEl.getAnimations({ subtree: true });
@@ -284,7 +378,13 @@
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
 
+    const obs = typeof MutationObserver === 'function'
+      ? new MutationObserver(() => syncBodyScrollLock())
+      : null;
+
     document.querySelectorAll('dialog').forEach((dlg) => {
+      if (obs) obs.observe(dlg, { attributes: true, attributeFilter: ['open'] });
+
       dlg.addEventListener('cancel', (ev) => {
         ev.preventDefault();
         closeTopLayer(dlg);
@@ -292,7 +392,9 @@
 
       dlg.addEventListener('close', () => {
         dlg.returnValue = '';
+        clearSourceSelected(dlg);
         if (dlg.id === 'wsAuthDialog') stopWsWxPoll();
+        syncBodyScrollLock();
       });
 
       if (!dlg.hasAttribute('data-no-light-dismiss') && !('closedBy' in HTMLDialogElement.prototype)) {
@@ -578,7 +680,7 @@
     const body = document.createElement('div');
     body.className = 'ws-task-body';
     body.title = '点击查看或编辑详情';
-    body.addEventListener('click', () => openTaskDialog(task));
+    body.addEventListener('click', () => openTaskDialog(task, card));
 
     const titleEl = document.createElement('div');
     titleEl.className = 'ws-task-title';
@@ -900,7 +1002,7 @@
         block.appendChild(tea);
       }
 
-      block.addEventListener('click', () => openCourseDialog(course));
+      block.addEventListener('click', () => openCourseDialog(course, block));
       grid.appendChild(block);
     });
   }
@@ -961,7 +1063,7 @@
       editBtn.className = 'btn btn-ghost btn-xs ws-icon-btn';
       editBtn.setAttribute('aria-label', `编辑便签 ${note.Title || ''}`);
       editBtn.innerHTML = editSvgMarkup;
-      editBtn.addEventListener('click', () => openNoteDialog(note));
+      editBtn.addEventListener('click', () => openNoteDialog(note, card));
       head.appendChild(titleRow);
       head.appendChild(editBtn);
       card.appendChild(head);
@@ -1220,7 +1322,7 @@
     });
   }
 
-  function openTaskDialog(task = null) {
+  function openTaskDialog(task = null, sourceEl = null) {
     $('taskDialogTitle').textContent = task ? '编辑日程' : '新建日程';
     $('taskEditId').value = task ? task.Id : '';
     $('taskTitleInput').value = task ? task.Title || '' : '';
@@ -1229,7 +1331,7 @@
     $('taskNotesInput').value = task ? task.Notes || '' : '';
     state.pendingAttachments = task && Array.isArray(task.AttachmentFiles) ? [...task.AttachmentFiles] : [];
     renderPendingAttachChips();
-    $('taskDialog').showModal();
+    openDialogFromElement($('taskDialog'), sourceEl);
   }
 
   const COURSE_COLOR_PRESETS = [
@@ -1272,7 +1374,7 @@
     }
   }
 
-  function openCourseDialog(course = null) {
+  function openCourseDialog(course = null, sourceEl = null) {
     const color = normalizeHexColor(course?.ColorHex);
     $('courseDialogTitle').textContent = course ? '编辑课程' : '添加课程';
     $('courseEditId').value = course ? course.Id : '';
@@ -1289,10 +1391,10 @@
     syncCourseColorDraft(color);
     if ($('courseColorPanel')) $('courseColorPanel').classList.add('hidden');
     $('courseDeleteBtn').classList.toggle('hidden', !course);
-    $('courseDialog').showModal();
+    openDialogFromElement($('courseDialog'), sourceEl);
   }
 
-  function openNoteDialog(note = null) {
+  function openNoteDialog(note = null, sourceEl = null) {
     $('noteDialogTitle').textContent = note ? '编辑便签' : '新建便签';
     $('noteEditId').value = note ? note.Id : '';
     $('noteTitleInput').value = note ? note.Title || '' : '桌面便签';
@@ -1302,7 +1404,7 @@
     }
     $('noteContentInput').value = note ? note.Content || '' : '';
     $('noteDeleteBtn').classList.toggle('hidden', !note);
-    $('noteDialog').showModal();
+    openDialogFromElement($('noteDialog'), sourceEl);
   }
 
   function openAiConfigDialog() {

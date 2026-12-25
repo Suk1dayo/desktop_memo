@@ -30,6 +30,7 @@ namespace DesktopMemo
             RunTest("DashboardSliderStyleStability", TestDashboardSliderStyleStability);
             RunTest("V21TimetableVoiceAndHotkeys", TestV21Features);
             RunTest("V3Beta1CloudAndUpdate", TestV3Beta1CloudAndUpdate);
+            RunTest("V313ParcelsAndSyncMetadata", TestV313ParcelsAndSyncMetadata);
 
             string summary = string.Format("SUMMARY: passed={0}, failed={1}\r\n", _passed, _failed);
             _log.Append(summary);
@@ -309,8 +310,8 @@ namespace DesktopMemo
                 var undoToast = new UndoToastWindow("测试日程", "claude_warm");
 
                 AssertTrue(dash != null && sticky != null && dlg != null && chatDlg != null && toast != null && undoToast != null, "All WPF windows constructed");
-                AssertEqual("3.12.0", AppMeta.Version, "AppMeta.Version must be 3.12.0");
-                AssertEqual("v3.12", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.12");
+                AssertEqual("3.13.0", AppMeta.Version, "AppMeta.Version must be 3.13.0");
+                AssertEqual("v3.13", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.13");
                 AssertEqual(System.Windows.ResizeMode.CanResize, dash.ResizeMode, "Dashboard ResizeMode must be CanResize");
                 AssertEqual(System.Windows.ResizeMode.CanResize, sticky.ResizeMode, "Sticky ResizeMode must be CanResize");
                 AssertEqual(System.Windows.WindowStyle.None, dash.WindowStyle, "Dashboard WindowStyle must be None (no Win32 close button)");
@@ -866,7 +867,7 @@ namespace DesktopMemo
 
         private static void TestV3Beta1CloudAndUpdate()
         {
-            AssertEqual("v3.12", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.12");
+            AssertEqual("v3.13", AppMeta.VersionTag, "AppMeta.VersionTag must be v3.13");
             AssertTrue(!string.IsNullOrWhiteSpace(AppMeta.BuiltInCloudServerUrl), "AppMeta.BuiltInCloudServerUrl must be populated");
             AssertEqual("https://gyer.top", CloudSyncService.NormalizeBaseUrl(AppMeta.BuiltInCloudServerUrl), "BuiltInCloudServerUrl must default to https://gyer.top");
             AssertEqual(true, CloudSyncService.HasVersionDifference("3.12.1", "v3.12"), "3.12.1 differs from v3.12");
@@ -927,6 +928,63 @@ namespace DesktopMemo
                 var splash = new SplashWindow(controller.Config, null);
                 AssertTrue(splash != null, "SplashWindow constructs cleanly");
                 splash.Close();
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void TestV313ParcelsAndSyncMetadata()
+        {
+            AssertEqual("3.13.0", AppMeta.Version, "AppMeta.Version bumped to 3.13.0");
+            AssertEqual("v3.13", AppMeta.VersionTag, "AppMeta.VersionTag bumped to v3.13");
+
+            ParcelSmsParseResult p1 = ParcelSmsParser.Parse("【菜鸟驿站】您的包裹已到学生活动中心驿站，凭取件码 3-2-1048 及时领取。");
+            AssertTrue(p1 != null, "SMS parser should parse Cainiao SMS");
+            AssertEqual("3-2-1048", p1.Code, "SMS parser extracts code");
+            AssertEqual("菜鸟驿站", p1.Courier, "SMS parser extracts courier");
+            AssertEqual("学生活动中心驿站", p1.Station, "SMS parser strips leading verb and extracts station");
+
+            ParcelSmsParseResult p2 = ParcelSmsParser.Parse("顺丰速运：请前往南区丰巢柜2号机，取件码682491");
+            AssertTrue(p2 != null, "SMS parser should parse SF Express SMS");
+            AssertEqual("682491", p2.Code, "SMS parser extracts 6-digit code");
+            AssertEqual("顺丰速运", p2.Courier, "SMS parser extracts SF courier");
+            AssertEqual("南区丰巢柜2号机", p2.Station, "SMS parser extracts locker station");
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "DesktopMemo_V313_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                var storage = new StorageService(tempDir);
+                var controller = new TrayAndAppController(storage);
+                AssertEqual(3, controller.Data.SchemaVersion, "SchemaVersion is 3");
+                AssertTrue(controller.Data.Parcels != null, "Parcels list initialized");
+
+                var item = new ParcelItem
+                {
+                    Code = "A-12-09",
+                    Station = "北门兔喜驿站",
+                    Courier = "中通",
+                    Note = "数据线"
+                };
+                controller.AddParcel(item);
+                AssertEqual(1, controller.Data.Parcels.Count, "Parcel added");
+                AssertTrue(!string.IsNullOrEmpty(item.UpdatedAtIso), "Parcel UpdatedAtIso stamped");
+
+                controller.CompleteParcelWithUndo(item.Id, false);
+                AssertEqual(true, controller.Data.Parcels[0].Completed, "Parcel marked completed");
+                controller.UndoLastParcelAction();
+                AssertEqual(false, controller.Data.Parcels[0].Completed, "Undo restores parcel to pending");
+
+                controller.CompleteParcelWithUndo(item.Id, false);
+                controller.ClearCompletedParcelsWithUndo(false);
+                AssertEqual(0, controller.Data.Parcels.Count, "Completed parcel cleared");
+                controller.UndoLastParcelAction();
+                AssertEqual(1, controller.Data.Parcels.Count, "Undo resurrects cleared parcel");
+
+                AppData reloaded = storage.LoadData();
+                AssertEqual(1, reloaded.Parcels.Count, "Parcel persisted across reload");
+                AssertEqual("A-12-09", reloaded.Parcels[0].Code, "Parcel code roundtrip");
             }
             finally
             {

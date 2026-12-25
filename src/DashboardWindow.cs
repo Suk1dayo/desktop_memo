@@ -22,7 +22,7 @@ namespace DesktopMemo
         private bool _isInitializing = true;
         private bool _isAdjustingZ = false;
         private bool _suppressSettingEvents = false;
-        private int _activeTabIndex = 0; // 0=Quadrants, 1=Schedule, 2=Stickies, 3=Settings
+        private int _activeTabIndex = 0; // 0=Quadrants, 1=Schedule, 2=Timetable, 3=Stickies, 4=Parcels, 5=Settings
         private string _appliedThemeKey;
         private string _appliedControlStyleKey;
         private string _appliedPinMode;
@@ -34,6 +34,7 @@ namespace DesktopMemo
         private bool _scheduleDirty = true;
         private bool _timetableDirty = true;
         private bool _stickiesDirty = true;
+        private bool _parcelsDirty = true;
 
         public bool IsImeComposing { get { return _isImeComposing; } }
 
@@ -58,7 +59,7 @@ namespace DesktopMemo
         // Floating iOS Glass Dock Navigation
         private Border _dockContainer;
         private Border _dockIndicatorPill;
-        private readonly Button[] _navTabButtons = new Button[5];
+        private readonly Button[] _navTabButtons = new Button[6];
 
         private Border _quickAddBar;
         private TextBox _quickTitleBox;
@@ -112,6 +113,13 @@ namespace DesktopMemo
 
         private Grid _stickiesView;
         private StackPanel _stickiesListPanel;
+
+        private Grid _parcelsView;
+        private TextBlock _parcelCountText;
+        private TextBlock _parcelHintText;
+        private WrapPanel _parcelActivePanel;
+        private Expander _parcelHistoryExpander;
+        private StackPanel _parcelHistoryPanel;
 
         private ScrollViewer _settingsView;
         private readonly List<Border> _settingsCards = new List<Border>();
@@ -496,11 +504,11 @@ namespace DesktopMemo
             dockGrid.Children.Add(_dockIndicatorPill);
 
             var tabRow = new StackPanel { Orientation = Orientation.Horizontal };
-            string[] tabTitles = new string[] { "四象限矩阵", "日程 & DDL", "课程表", "独立便利贴", "AI 与设置" };
-            for (int i = 0; i < 5; i++)
+            string[] tabTitles = new string[] { "四象限矩阵", "日程 & DDL", "课程表", "独立便利贴", "取件盒", "AI 与设置" };
+            for (int i = 0; i < 6; i++)
             {
                 int idx = i;
-                var tb = GlassControlStyles.CreateGlassButton(tabTitles[i], Brushes.Transparent, Brushes.Black, null, 13, new Thickness(14, 6, 14, 6), 8);
+                var tb = GlassControlStyles.CreateGlassButton(tabTitles[i], Brushes.Transparent, Brushes.Black, null, 13, new Thickness(12, 6, 12, 6), 8);
                 tb.Margin = new Thickness(0, 0, 2, 0);
                 tb.FontWeight = FontWeights.SemiBold;
                 tb.Click += delegate { SwitchTab(idx); };
@@ -642,18 +650,21 @@ namespace DesktopMemo
             BuildScheduleView();
             BuildTimetableView();
             BuildStickiesView();
+            BuildParcelsView();
             BuildSettingsView();
 
             Grid.SetRow(_quadrantsView, 3);
             Grid.SetRow(_scheduleView, 3);
             Grid.SetRow(_timetableView, 3);
             Grid.SetRow(_stickiesView, 3);
+            Grid.SetRow(_parcelsView, 3);
             Grid.SetRow(_settingsView, 3);
 
             _mainContentGrid.Children.Add(_quadrantsView);
             _mainContentGrid.Children.Add(_scheduleView);
             _mainContentGrid.Children.Add(_timetableView);
             _mainContentGrid.Children.Add(_stickiesView);
+            _mainContentGrid.Children.Add(_parcelsView);
             _mainContentGrid.Children.Add(_settingsView);
 
             rootDock.Children.Add(_mainContentGrid);
@@ -2007,7 +2018,7 @@ namespace DesktopMemo
 
         public void OpenSettingsTab()
         {
-            SwitchTab(4);
+            SwitchTab(5);
         }
 
         public void UpdateMisTabVisibility()
@@ -2029,7 +2040,7 @@ namespace DesktopMemo
         {
             AppConfig cfg = _controller.Config;
             ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 6; i++)
             {
                 if (_navTabButtons[i] == null) continue;
                 bool active = i == _activeTabIndex;
@@ -2048,13 +2059,15 @@ namespace DesktopMemo
             _scheduleView.Visibility = idx == 1 ? Visibility.Visible : Visibility.Collapsed;
             _timetableView.Visibility = idx == 2 ? Visibility.Visible : Visibility.Collapsed;
             _stickiesView.Visibility = idx == 3 ? Visibility.Visible : Visibility.Collapsed;
-            _settingsView.Visibility = idx == 4 ? Visibility.Visible : Visibility.Collapsed;
+            _parcelsView.Visibility = idx == 4 ? Visibility.Visible : Visibility.Collapsed;
+            _settingsView.Visibility = idx == 5 ? Visibility.Visible : Visibility.Collapsed;
 
             _quickAddBar.Visibility = (idx == 0 || idx == 1) ? Visibility.Visible : Visibility.Collapsed;
             if (idx == 1 && _scheduleDirty) RebuildScheduleList();
             if (idx == 2 && _timetableDirty) RefreshTimetableView();
             if (idx == 3 && _stickiesDirty) RefreshStickiesManagerView();
-            if (idx == 4 && _settingsInputsDirty) LoadSettingsInputs();
+            if (idx == 4 && _parcelsDirty) RefreshParcelsView();
+            if (idx == 5 && _settingsInputsDirty) LoadSettingsInputs();
 
             UpdateTabButtonStylesOnly();
             UpdateDockIndicator(true);
@@ -2062,7 +2075,8 @@ namespace DesktopMemo
             UIElement activeView = idx == 0 ? (UIElement)_quadrantsView
                 : (idx == 1 ? (UIElement)_scheduleView
                 : (idx == 2 ? (UIElement)_timetableView
-                : (idx == 3 ? (UIElement)_stickiesView : _settingsView)));
+                : (idx == 3 ? (UIElement)_stickiesView
+                : (idx == 4 ? (UIElement)_parcelsView : _settingsView))));
             double offset = idx > prevIdx ? 12.0 : -12.0;
             SpringAnimationHelper.AnimateViewTransition(activeView, offset, 125);
         }
@@ -2141,7 +2155,7 @@ namespace DesktopMemo
 
         private async void OnAiSortClicked(object sender, RoutedEventArgs e)
         {
-            if (_activeTabIndex == 4) SaveAiInputsToConfig();
+            if (_activeTabIndex == 5) SaveAiInputsToConfig();
 
             _aiSortBtn.IsEnabled = false;
             _aiSortBtn.Content = "⏳ AI 正在评估...";
@@ -2335,7 +2349,7 @@ namespace DesktopMemo
             if (_headerTitleText != null) _headerTitleText.FontSize = scale.HeaderFontSize;
             if (_headerVersionText != null) _headerVersionText.FontSize = Math.Max(10, scale.SmallFontSize);
             if (_headerSummaryText != null) _headerSummaryText.FontSize = scale.SmallFontSize + 0.5;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 6; i++)
             {
                 if (_navTabButtons[i] != null) _navTabButtons[i].FontSize = scale.FontSize;
             }
@@ -2407,7 +2421,7 @@ namespace DesktopMemo
             _dockIndicatorPill.Background = pal.ActivePillGlassBg;
             _dockIndicatorPill.BorderBrush = pal.Border;
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 6; i++)
             {
                 bool active = i == _activeTabIndex;
                 _navTabButtons[i].Background = Brushes.Transparent;
@@ -2584,9 +2598,14 @@ namespace DesktopMemo
             _scheduleDirty = true;
             _timetableDirty = true;
             _stickiesDirty = true;
+            _parcelsDirty = true;
             if (_activeTabIndex == 2)
             {
                 RefreshTimetableView();
+            }
+            if (_activeTabIndex == 4)
+            {
+                RefreshParcelsView();
             }
 
             for (int q = 1; q <= 4; q++)
@@ -4233,6 +4252,490 @@ namespace DesktopMemo
             Grid.SetRow(control, rowIdx);
             Grid.SetColumn(control, 1);
             grid.Children.Add(control);
+        }
+
+        private void BuildParcelsView()
+        {
+            _parcelsView = new Grid { Visibility = Visibility.Collapsed };
+            _parcelsView.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _parcelsView.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+            var topBar = new DockPanel { Margin = new Thickness(0, 2, 0, 10) };
+            var leftRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _parcelCountText = new TextBlock
+            {
+                Text = "0 件待取",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 13.5,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(2, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _parcelHintText = new TextBlock
+            {
+                Text = "点击取件码复制 · 点击「已取」可撤销",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 12,
+                Foreground = ThemeService.BrushFromHex("#78716C"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            leftRow.Children.Add(_parcelCountText);
+            leftRow.Children.Add(_parcelHintText);
+            DockPanel.SetDock(leftRow, Dock.Left);
+            topBar.Children.Add(leftRow);
+
+            var addBtn = GlassControlStyles.CreateGlassButton(
+                "+ 录入取件码",
+                ThemeService.BrushFromHex("#C96442"),
+                Brushes.White,
+                null,
+                12.5,
+                new Thickness(13, 6, 13, 6),
+                9);
+            addBtn.HorizontalAlignment = HorizontalAlignment.Right;
+            addBtn.Click += delegate { OpenAddParcelDialog(); };
+            DockPanel.SetDock(addBtn, Dock.Right);
+            topBar.Children.Add(addBtn);
+
+            Grid.SetRow(topBar, 0);
+            _parcelsView.Children.Add(topBar);
+
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var stack = new StackPanel { Margin = new Thickness(0, 0, 4, 8) };
+
+            _parcelActivePanel = new WrapPanel { Orientation = Orientation.Horizontal };
+            stack.Children.Add(_parcelActivePanel);
+
+            _parcelHistoryPanel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var histFooter = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+            var clearHistBtn = GlassControlStyles.CreateGlassButton(
+                "清空已取记录",
+                ThemeService.BrushFromHex("#F1F5F9"),
+                ThemeService.BrushFromHex("#475569"),
+                ThemeService.BrushFromHex("#CBD5E1"),
+                11.5,
+                new Thickness(10, 4, 10, 4),
+                7);
+            clearHistBtn.Click += delegate { _controller.ClearCompletedParcelsWithUndo(true); };
+            histFooter.Children.Add(clearHistBtn);
+
+            var histBody = new StackPanel();
+            histBody.Children.Add(_parcelHistoryPanel);
+            histBody.Children.Add(histFooter);
+
+            _parcelHistoryExpander = new Expander
+            {
+                Header = "已取记录 (0)",
+                Margin = new Thickness(0, 14, 0, 4),
+                Content = histBody,
+                Visibility = Visibility.Collapsed
+            };
+            stack.Children.Add(_parcelHistoryExpander);
+
+            scroll.Content = stack;
+            Grid.SetRow(scroll, 1);
+            _parcelsView.Children.Add(scroll);
+        }
+
+        private void RefreshParcelsView()
+        {
+            _parcelsDirty = false;
+            if (_parcelActivePanel == null) return;
+
+            AppConfig cfg = _controller.Config;
+            ThemePalette pal = ThemeService.GetPalette(cfg.PanelTheme, cfg.PanelOpacity);
+            List<ParcelItem> all = _controller.Data.Parcels ?? new List<ParcelItem>();
+            List<ParcelItem> active = all.Where(p => p != null && !p.Completed && !string.IsNullOrWhiteSpace(p.Code)).ToList();
+            List<ParcelItem> done = all.Where(p => p != null && p.Completed && !string.IsNullOrWhiteSpace(p.Code)).ToList();
+
+            _parcelCountText.Text = string.Format("{0} 件待取", active.Count);
+            _parcelCountText.Foreground = pal.TextPrimary;
+            _parcelHintText.Foreground = pal.TextSecondary;
+            _parcelActivePanel.Children.Clear();
+            _parcelHistoryPanel.Children.Clear();
+
+            if (active.Count == 0)
+            {
+                var emptyCard = new Border
+                {
+                    Width = 520,
+                    Padding = new Thickness(20, 26, 20, 26),
+                    CornerRadius = new CornerRadius(12),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = pal.Border,
+                    Background = pal.SurfaceBg,
+                    Margin = new Thickness(2, 4, 2, 4)
+                };
+                emptyCard.Child = new TextBlock
+                {
+                    Text = "暂无待取包裹，点击右上角「+ 录入取件码」粘贴短信或使用云端 AI 识别。",
+                    FontFamily = ThemeService.AppFontFamily,
+                    FontSize = 13,
+                    Foreground = pal.TextSecondary,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                _parcelActivePanel.Children.Add(emptyCard);
+            }
+            else
+            {
+                for (int i = 0; i < active.Count; i++)
+                {
+                    ParcelItem item = active[i];
+                    _parcelActivePanel.Children.Add(BuildParcelCard(item, pal));
+                }
+            }
+
+            if (done.Count == 0)
+            {
+                _parcelHistoryExpander.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                _parcelHistoryExpander.Visibility = Visibility.Visible;
+                _parcelHistoryExpander.Header = string.Format("已取记录 ({0})", done.Count);
+                _parcelHistoryExpander.Foreground = pal.TextSecondary;
+                for (int i = 0; i < done.Count; i++)
+                {
+                    ParcelItem hItem = done[i];
+                    var row = new Border
+                    {
+                        CornerRadius = new CornerRadius(10),
+                        BorderThickness = new Thickness(1),
+                        BorderBrush = pal.Border,
+                        Background = pal.SurfaceBg,
+                        Padding = new Thickness(12, 8, 10, 8),
+                        Margin = new Thickness(0, 0, 0, 6)
+                    };
+                    var dp = new DockPanel();
+                    var restoreBtn = GlassControlStyles.CreateGlassButton(
+                        "放回",
+                        pal.PillGlassBg,
+                        pal.TextPrimary,
+                        pal.Border,
+                        11.5,
+                        new Thickness(10, 3, 10, 3),
+                        7);
+                    restoreBtn.Click += delegate { _controller.RestoreParcel(hItem.Id); };
+                    DockPanel.SetDock(restoreBtn, Dock.Right);
+                    dp.Children.Add(restoreBtn);
+
+                    var infoStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    var codeTb = new TextBlock
+                    {
+                        Text = hItem.Code,
+                        FontFamily = ThemeService.AppFontFamily,
+                        FontSize = 13.5,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = pal.TextSecondary,
+                        TextDecorations = TextDecorations.Strikethrough,
+                        Margin = new Thickness(0, 0, 10, 0)
+                    };
+                    string metaStr = string.Join(" · ", new string[] { hItem.Station ?? "", hItem.Courier ?? "", hItem.CompletedAtIso ?? "" }.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray());
+                    var metaTb = new TextBlock
+                    {
+                        Text = metaStr,
+                        FontFamily = ThemeService.AppFontFamily,
+                        FontSize = 12,
+                        Foreground = pal.TextSecondary,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    infoStack.Children.Add(codeTb);
+                    infoStack.Children.Add(metaTb);
+                    dp.Children.Add(infoStack);
+
+                    row.Child = dp;
+                    _parcelHistoryPanel.Children.Add(row);
+                }
+            }
+        }
+
+        private Border BuildParcelCard(ParcelItem parcel, ThemePalette pal)
+        {
+            var outer = new Border
+            {
+                Width = 376,
+                Margin = new Thickness(0, 0, 12, 12),
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(4, 1, 1, 1),
+                BorderBrush = pal.Border,
+                Background = pal.SurfaceBg
+            };
+            outer.BorderBrush = pal.Border;
+            var leftAccent = ThemeService.BrushFromHex("#C59B6D");
+
+            var cardGrid = new Grid();
+            cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var trim = new Border
+            {
+                Background = leftAccent,
+                CornerRadius = new CornerRadius(11, 0, 0, 11)
+            };
+            Grid.SetColumn(trim, 0);
+            cardGrid.Children.Add(trim);
+
+            outer.BorderThickness = new Thickness(1);
+            var bodyStack = new StackPanel { Margin = new Thickness(14, 12, 14, 10) };
+
+            var headDock = new DockPanel();
+            var doneBtn = GlassControlStyles.CreateGlassButton(
+                "已取",
+                pal.PillGlassBg,
+                pal.TextPrimary,
+                pal.Border,
+                12,
+                new Thickness(12, 4, 12, 4),
+                12);
+            doneBtn.Click += delegate { _controller.CompleteParcelWithUndo(parcel.Id, true); };
+            DockPanel.SetDock(doneBtn, Dock.Right);
+            headDock.Children.Add(doneBtn);
+
+            var stStack = new StackPanel();
+            stStack.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(parcel.Station) ? "待确认驿站" : parcel.Station,
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 13.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = pal.TextPrimary,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (!string.IsNullOrWhiteSpace(parcel.Courier))
+            {
+                stStack.Children.Add(new TextBlock
+                {
+                    Text = parcel.Courier,
+                    FontFamily = ThemeService.AppFontFamily,
+                    FontSize = 11.5,
+                    Foreground = pal.TextSecondary,
+                    Margin = new Thickness(0, 1, 0, 0)
+                });
+            }
+            headDock.Children.Add(stStack);
+            bodyStack.Children.Add(headDock);
+
+            var codeBtn = new Button
+            {
+                Content = parcel.Code,
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 28,
+                FontWeight = FontWeights.ExtraBold,
+                Foreground = pal.TextPrimary,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0, 6, 8, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Cursor = Cursors.Hand,
+                ToolTip = "点击复制取件码"
+            };
+            codeBtn.Click += delegate
+            {
+                try
+                {
+                    Clipboard.SetText(parcel.Code);
+                    _parcelHintText.Text = "已复制取件码：" + parcel.Code;
+                }
+                catch { }
+            };
+            bodyStack.Children.Add(codeBtn);
+
+            var sep = new Border
+            {
+                Height = 1,
+                Background = pal.Border,
+                Margin = new Thickness(0, 4, 0, 6)
+            };
+            bodyStack.Children.Add(sep);
+
+            var footDock = new DockPanel();
+            var tagTb = new TextBlock
+            {
+                Text = "待取件",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = leftAccent
+            };
+            DockPanel.SetDock(tagTb, Dock.Right);
+            footDock.Children.Add(tagTb);
+            footDock.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(parcel.Note) ? "轻拿轻放" : parcel.Note,
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 12,
+                Foreground = pal.TextSecondary,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            bodyStack.Children.Add(footDock);
+
+            Grid.SetColumn(bodyStack, 1);
+            cardGrid.Children.Add(bodyStack);
+            outer.Child = cardGrid;
+            return outer;
+        }
+
+        private void OpenAddParcelDialog()
+        {
+            ThemePalette pal = ThemeService.GetPalette(_controller.Config.PanelTheme, _controller.Config.PanelOpacity);
+            var dlg = new Window
+            {
+                Title = "录入取件码",
+                Width = 440,
+                Height = 455,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                Background = pal.PopupBg,
+                Owner = this
+            };
+
+            var root = new StackPanel { Margin = new Thickness(18) };
+            root.Children.Add(new TextBlock
+            {
+                Text = "粘贴取件短信（自动识别，也可点 AI 智能识别）",
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pal.TextSecondary,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+            var smsBox = new TextBox
+            {
+                Height = 76,
+                TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = true,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Padding = new Thickness(8, 6, 8, 6)
+            };
+            root.Children.Add(smsBox);
+
+            var parseStatus = new TextBlock
+            {
+                FontFamily = ThemeService.AppFontFamily,
+                FontSize = 11.5,
+                Foreground = ThemeService.BrushFromHex("#2F7D4D"),
+                Margin = new Thickness(0, 4, 0, 8),
+                TextWrapping = TextWrapping.Wrap
+            };
+            root.Children.Add(parseStatus);
+
+            var codeLabel = new TextBlock { Text = "取件码 *", FontSize = 12, Foreground = pal.TextSecondary, Margin = new Thickness(0, 0, 0, 2) };
+            var codeBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 8) };
+            var courierLabel = new TextBlock { Text = "快递品牌", FontSize = 12, Foreground = pal.TextSecondary, Margin = new Thickness(0, 0, 0, 2) };
+            var courierBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 8) };
+            var stationLabel = new TextBlock { Text = "驿站 / 快递柜位置", FontSize = 12, Foreground = pal.TextSecondary, Margin = new Thickness(0, 0, 0, 2) };
+            var stationBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 8) };
+            var noteLabel = new TextBlock { Text = "备注（选填）", FontSize = 12, Foreground = pal.TextSecondary, Margin = new Thickness(0, 0, 0, 2) };
+            var noteBox = new TextBox { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 12) };
+
+            root.Children.Add(codeLabel);
+            root.Children.Add(codeBox);
+            root.Children.Add(courierLabel);
+            root.Children.Add(courierBox);
+            root.Children.Add(stationLabel);
+            root.Children.Add(stationBox);
+            root.Children.Add(noteLabel);
+            root.Children.Add(noteBox);
+
+            smsBox.TextChanged += delegate
+            {
+                ParcelSmsParseResult parsed = ParcelSmsParser.Parse(smsBox.Text);
+                if (parsed == null)
+                {
+                    parseStatus.Text = "";
+                    return;
+                }
+                if (!string.IsNullOrEmpty(parsed.Code)) codeBox.Text = parsed.Code;
+                if (!string.IsNullOrEmpty(parsed.Courier)) courierBox.Text = parsed.Courier;
+                if (!string.IsNullOrEmpty(parsed.Station)) stationBox.Text = parsed.Station;
+                parseStatus.Text = "已本地识别：" + parsed.Code + (string.IsNullOrEmpty(parsed.Station) ? "" : " · " + parsed.Station);
+            };
+
+            var btnRow = new DockPanel();
+            var aiBtn = GlassControlStyles.CreateGlassButton(
+                "AI 智能识别",
+                ThemeService.BrushFromHex("#6D28D9"),
+                Brushes.White,
+                null,
+                12,
+                new Thickness(12, 6, 12, 6),
+                8);
+            aiBtn.Click += async delegate
+            {
+                string text = (smsBox.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(text))
+                {
+                    parseStatus.Text = "请先粘贴短信内容";
+                    return;
+                }
+                aiBtn.IsEnabled = false;
+                parseStatus.Text = "正在调用云端 AI 识别...";
+                ParcelExtractResult ext = await CloudSyncService.ExtractParcelsViaCloudAsync(
+                    _controller.EffectiveCloudServerUrl,
+                    _controller.Config.CloudAuthToken,
+                    text);
+                aiBtn.IsEnabled = true;
+                if (!ext.Success)
+                {
+                    parseStatus.Text = "AI 识别失败：" + ext.ErrorMessage;
+                    return;
+                }
+                if (ext.Parcels.Count == 1)
+                {
+                    ParcelItem one = ext.Parcels[0];
+                    codeBox.Text = one.Code;
+                    courierBox.Text = one.Courier;
+                    stationBox.Text = one.Station;
+                    noteBox.Text = one.Note;
+                    parseStatus.Text = "已识别 1 个包裹：" + one.Code;
+                }
+                else if (ext.Parcels.Count > 1)
+                {
+                    for (int i = ext.Parcels.Count - 1; i >= 0; i--)
+                    {
+                        _controller.AddParcel(ext.Parcels[i]);
+                    }
+                    dlg.Close();
+                }
+                else
+                {
+                    parseStatus.Text = "未识别到明确的取件码";
+                }
+            };
+            DockPanel.SetDock(aiBtn, Dock.Left);
+            btnRow.Children.Add(aiBtn);
+
+            var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancelBtn = GlassControlStyles.CreateGlassButton("取消", pal.PillGlassBg, pal.TextPrimary, pal.Border, 12, new Thickness(12, 6, 12, 6), 8);
+            cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+            cancelBtn.Click += delegate { dlg.Close(); };
+
+            var saveBtn = GlassControlStyles.CreateGlassButton("添加", ThemeService.BrushFromHex("#C96442"), Brushes.White, null, 12, new Thickness(14, 6, 14, 6), 8);
+            saveBtn.Click += delegate
+            {
+                string code = (codeBox.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(code))
+                {
+                    parseStatus.Text = "请输入取件码";
+                    codeBox.Focus();
+                    return;
+                }
+                _controller.AddParcel(new ParcelItem
+                {
+                    Code = code,
+                    Courier = (courierBox.Text ?? "").Trim(),
+                    Station = (stationBox.Text ?? "").Trim(),
+                    Note = (noteBox.Text ?? "").Trim()
+                });
+                dlg.Close();
+            };
+            rightBtns.Children.Add(cancelBtn);
+            rightBtns.Children.Add(saveBtn);
+            btnRow.Children.Add(rightBtns);
+            root.Children.Add(btnRow);
+
+            dlg.Content = root;
+            dlg.ShowDialog();
         }
 
         private static T FindTaggedElement<T>(DependencyObject parent, string tag) where T : FrameworkElement

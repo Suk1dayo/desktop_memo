@@ -56,6 +56,13 @@ namespace DesktopMemo
         private AiSortSnapshot _lastAiSnapshot;
         private MemoTask _lastDeletedTask;
         private int _lastDeletedIndex = -1;
+        private readonly Dictionary<string, long> _deletedTaskIds = new Dictionary<string, long>();
+        private readonly Dictionary<string, long> _deletedNoteIds = new Dictionary<string, long>();
+        private readonly Dictionary<string, long> _deletedParcelIds = new Dictionary<string, long>();
+        private readonly HashSet<string> _revivedTaskIds = new HashSet<string>();
+        private readonly HashSet<string> _revivedParcelIds = new HashSet<string>();
+        private List<ParcelItem> _lastParcelUndoItems = new List<ParcelItem>();
+        private bool _lastParcelUndoWasDelete = false;
         private UndoToastWindow _undoToast;
         private long _localDataVersion = 0;
         private long _pushedDataVersion = 0;
@@ -739,6 +746,14 @@ namespace DesktopMemo
 
         public void DeleteStickyNote(string noteId)
         {
+            long nowMs = GetUtcUnixMs();
+            _deletedNoteIds[noteId] = nowMs;
+            List<MemoTask> removedTasks = Data.Tasks.Where(t => t.NoteId == noteId).ToList();
+            for (int i = 0; i < removedTasks.Count; i++)
+            {
+                _deletedTaskIds[removedTasks[i].Id] = nowMs;
+                _revivedTaskIds.Remove(removedTasks[i].Id);
+            }
             Data.StickyNotes.RemoveAll(n => n.Id == noteId);
             Data.Tasks.RemoveAll(t => t.NoteId == noteId);
             StickyNoteWindow win;
@@ -749,6 +764,162 @@ namespace DesktopMemo
             }
             SaveDataMarkSelf();
             RefreshAllViews();
+        }
+
+        private static string NowUtcIso()
+        {
+            return DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        }
+
+        private static long GetUtcUnixMs()
+        {
+            DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            return (long)(DateTime.UtcNow - epoch).TotalMilliseconds;
+        }
+
+        private static ParcelItem CloneParcel(ParcelItem src)
+        {
+            if (src == null) return null;
+            return new ParcelItem
+            {
+                Id = src.Id,
+                Code = src.Code,
+                Station = src.Station,
+                Courier = src.Courier,
+                Note = src.Note,
+                Completed = src.Completed,
+                CompletedAtIso = src.CompletedAtIso,
+                CreatedAtIso = src.CreatedAtIso,
+                UpdatedAtIso = src.UpdatedAtIso
+            };
+        }
+
+        public void AddParcel(ParcelItem parcel)
+        {
+            if (parcel == null || string.IsNullOrWhiteSpace(parcel.Code)) return;
+            if (Data.Parcels == null) Data.Parcels = new List<ParcelItem>();
+            parcel.Code = parcel.Code.Trim();
+            parcel.Station = string.IsNullOrWhiteSpace(parcel.Station) ? "待确认驿站" : parcel.Station.Trim();
+            parcel.Courier = string.IsNullOrWhiteSpace(parcel.Courier) ? "快递" : parcel.Courier.Trim();
+            parcel.Note = (parcel.Note ?? "").Trim();
+            parcel.Completed = false;
+            parcel.CompletedAtIso = "";
+            if (string.IsNullOrWhiteSpace(parcel.CreatedAtIso))
+            {
+                parcel.CreatedAtIso = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            }
+            parcel.UpdatedAtIso = NowUtcIso();
+            _deletedParcelIds.Remove(parcel.Id);
+            _revivedParcelIds.Add(parcel.Id);
+            Data.Parcels.Insert(0, parcel);
+            SaveDataMarkSelf();
+            RefreshAllViews();
+        }
+
+        public void CompleteParcelWithUndo(string parcelId, bool showToast)
+        {
+            if (Data.Parcels == null) return;
+            ParcelItem hit = Data.Parcels.FirstOrDefault(p => p.Id == parcelId);
+            if (hit == null) return;
+            _lastParcelUndoItems.Clear();
+            _lastParcelUndoItems.Add(CloneParcel(hit));
+            _lastParcelUndoWasDelete = false;
+            hit.Completed = true;
+            hit.CompletedAtIso = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            hit.UpdatedAtIso = NowUtcIso();
+            SaveDataMarkSelf();
+            RefreshAllViews();
+            if (showToast)
+            {
+                ShowParcelUndoToast("已取走「" + hit.Code + "」");
+            }
+        }
+
+        public void RestoreParcel(string parcelId)
+        {
+            if (Data.Parcels == null) return;
+            ParcelItem hit = Data.Parcels.FirstOrDefault(p => p.Id == parcelId);
+            if (hit == null) return;
+            hit.Completed = false;
+            hit.CompletedAtIso = "";
+            hit.UpdatedAtIso = NowUtcIso();
+            _deletedParcelIds.Remove(hit.Id);
+            _revivedParcelIds.Add(hit.Id);
+            SaveDataMarkSelf();
+            RefreshAllViews();
+        }
+
+        public void ClearCompletedParcelsWithUndo(bool showToast)
+        {
+            if (Data.Parcels == null) return;
+            List<ParcelItem> done = Data.Parcels.Where(p => p != null && p.Completed).ToList();
+            if (done.Count == 0) return;
+            _lastParcelUndoItems.Clear();
+            long nowMs = GetUtcUnixMs();
+            for (int i = 0; i < done.Count; i++)
+            {
+                _lastParcelUndoItems.Add(CloneParcel(done[i]));
+                _deletedParcelIds[done[i].Id] = nowMs;
+                _revivedParcelIds.Remove(done[i].Id);
+            }
+            _lastParcelUndoWasDelete = true;
+            Data.Parcels.RemoveAll(p => p != null && p.Completed);
+            SaveDataMarkSelf();
+            RefreshAllViews();
+            if (showToast)
+            {
+                ShowParcelUndoToast(string.Format("已清空 {0} 条已取记录", done.Count));
+            }
+        }
+
+        public void UndoLastParcelAction()
+        {
+            if (_lastParcelUndoItems.Count == 0) return;
+            if (Data.Parcels == null) Data.Parcels = new List<ParcelItem>();
+            string bumpIso = NowUtcIso();
+            for (int i = 0; i < _lastParcelUndoItems.Count; i++)
+            {
+                ParcelItem snap = _lastParcelUndoItems[i];
+                snap.UpdatedAtIso = bumpIso;
+                if (_lastParcelUndoWasDelete)
+                {
+                    _deletedParcelIds.Remove(snap.Id);
+                    _revivedParcelIds.Add(snap.Id);
+                }
+                ParcelItem existing = Data.Parcels.FirstOrDefault(p => p.Id == snap.Id);
+                if (existing != null)
+                {
+                    existing.Code = snap.Code;
+                    existing.Station = snap.Station;
+                    existing.Courier = snap.Courier;
+                    existing.Note = snap.Note;
+                    existing.Completed = snap.Completed;
+                    existing.CompletedAtIso = snap.CompletedAtIso;
+                    existing.UpdatedAtIso = bumpIso;
+                }
+                else
+                {
+                    Data.Parcels.Insert(0, snap);
+                }
+            }
+            _lastParcelUndoItems.Clear();
+            _lastParcelUndoWasDelete = false;
+            SaveDataMarkSelf();
+            RefreshAllViews();
+        }
+
+        private void ShowParcelUndoToast(string label)
+        {
+            CloseUndoToast();
+            var toast = new UndoToastWindow(label, Config.PanelTheme, true);
+            toast.UndoClicked += delegate { UndoLastParcelAction(); };
+            toast.Closed += delegate
+            {
+                if (_undoToast == toast) _undoToast = null;
+            };
+            _undoToast = toast;
+            toast.Show();
+            toast.PositionBottomRight();
         }
 
         public void AddTask(MemoTask task)
@@ -780,6 +951,7 @@ namespace DesktopMemo
             if (task == null) return;
             task.Completed = completed;
             task.CompletedAtIso = completed ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") : "";
+            task.UpdatedAtIso = NowUtcIso();
             SaveDataMarkSelf();
             RefreshAllViews();
         }
@@ -789,6 +961,7 @@ namespace DesktopMemo
             MemoTask task = Data.Tasks.FirstOrDefault(t => t.Id == taskId);
             if (task == null) return;
             task.Quadrant = MemoTask.NormalizeQuadrant(quadrant);
+            task.UpdatedAtIso = NowUtcIso();
             SaveDataMarkSelf();
             RefreshAllViews();
         }
@@ -820,6 +993,8 @@ namespace DesktopMemo
 
             _lastDeletedTask = Data.Tasks[idx];
             _lastDeletedIndex = idx;
+            _deletedTaskIds[_lastDeletedTask.Id] = GetUtcUnixMs();
+            _revivedTaskIds.Remove(_lastDeletedTask.Id);
             Data.Tasks.RemoveAt(idx);
             SaveDataMarkSelf();
             RefreshAllViews();
@@ -838,6 +1013,9 @@ namespace DesktopMemo
             _lastDeletedTask = null;
             _lastDeletedIndex = -1;
 
+            restore.UpdatedAtIso = NowUtcIso();
+            _deletedTaskIds.Remove(restore.Id);
+            _revivedTaskIds.Add(restore.Id);
             if (!Data.Tasks.Any(t => t.Id == restore.Id))
             {
                 int insertIdx = idx < 0 ? Data.Tasks.Count : Math.Min(idx, Data.Tasks.Count);
@@ -908,6 +1086,7 @@ namespace DesktopMemo
                 }
                 else
                 {
+                    task.UpdatedAtIso = NowUtcIso();
                     SaveDataMarkSelf();
                     RefreshAllViews();
                     _reminderService.CheckDueReminders();
@@ -2053,17 +2232,33 @@ namespace DesktopMemo
             _isCloudSyncInFlight = true;
             try
             {
+                var deletedPayload = new Dictionary<string, object>();
+                if (_deletedTaskIds.Count > 0) deletedPayload["Tasks"] = new Dictionary<string, long>(_deletedTaskIds);
+                if (_deletedNoteIds.Count > 0) deletedPayload["StickyNotes"] = new Dictionary<string, long>(_deletedNoteIds);
+                if (_deletedParcelIds.Count > 0) deletedPayload["Parcels"] = new Dictionary<string, long>(_deletedParcelIds);
+
+                var revivedPayload = new Dictionary<string, object>();
+                if (_revivedTaskIds.Count > 0) revivedPayload["Tasks"] = _revivedTaskIds.ToList();
+                if (_revivedParcelIds.Count > 0) revivedPayload["Parcels"] = _revivedParcelIds.ToList();
+
                 CloudMergeResult merged = await CloudSyncService.MergeDataAsync(
                     url,
                     Config.CloudAuthToken,
                     Data,
                     Config.CloudSyncVersion,
-                    null);
+                    deletedPayload,
+                    revivedPayload);
 
                 if (!merged.Success)
                 {
                     return "⚠ 云端同步失败：" + merged.ErrorMessage;
                 }
+
+                _deletedTaskIds.Clear();
+                _deletedNoteIds.Clear();
+                _deletedParcelIds.Clear();
+                _revivedTaskIds.Clear();
+                _revivedParcelIds.Clear();
 
                 if (merged.Data != null)
                 {
@@ -2072,6 +2267,7 @@ namespace DesktopMemo
                     {
                         Data.StickyNotes = merged.Data.StickyNotes;
                     }
+                    if (merged.Data.Parcels != null) Data.Parcels = merged.Data.Parcels;
                     if (merged.Data.Timetable != null) Data.Timetable = merged.Data.Timetable;
                     SaveDataMarkSelf(false);
                 }

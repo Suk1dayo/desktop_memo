@@ -2353,6 +2353,26 @@ dialog.ws-drawer-dialog {
   font-size: 0.86rem;
 }
 
+/* 手机端弹窗背景彻底锁滚 + 源卡片高亮 */
+html.dm-modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.dm-modal-open {
+  position: fixed;
+  left: 0;
+  right: 0;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.is-source-selected {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px var(--accent-soft) !important;
+}
+
 /* 弹窗 & Top Layer 动画 + Scroll Containment */
 dialog {
   border: 1px solid var(--border);
@@ -2362,6 +2382,9 @@ dialog {
   padding: 20px;
   width: min(520px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-shadow: var(--shadow);
   margin: auto;
   opacity: 0;

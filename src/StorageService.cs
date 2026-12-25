@@ -156,6 +156,7 @@ namespace DesktopMemo
                     if (data == null) data = new AppData();
                     if (data.Tasks == null) data.Tasks = new List<MemoTask>();
                     if (data.StickyNotes == null) data.StickyNotes = new List<StickyNote>();
+                    if (data.Parcels == null) data.Parcels = new List<ParcelItem>();
                     if (data.Timetable == null) data.Timetable = new TimetableData();
                     if (data.Timetable.TotalWeeks < 1 || data.Timetable.TotalWeeks > 30) data.Timetable.TotalWeeks = 20;
                     if (data.Timetable.SectionsPerDay < 0 || data.Timetable.SectionsPerDay > 16) data.Timetable.SectionsPerDay = 0;
@@ -257,7 +258,7 @@ namespace DesktopMemo
             lock (_fileLock)
             {
                 EnsureDirectories();
-                data.SchemaVersion = 2;
+                data.SchemaVersion = 3;
                 var ser = CreateSerializer();
                 string raw = ser.Serialize(data);
                 string pretty = FormatJson(raw);

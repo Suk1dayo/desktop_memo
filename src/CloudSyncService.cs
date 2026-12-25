@@ -56,6 +56,20 @@ namespace DesktopMemo
         public AppData Data { get; set; }
     }
 
+    public class ParcelExtractResult
+    {
+        public bool Success { get; set; }
+        public string ErrorMessage { get; set; }
+        public string Reply { get; set; }
+        public List<ParcelItem> Parcels { get; set; }
+
+        public ParcelExtractResult()
+        {
+            Reply = "";
+            Parcels = new List<ParcelItem>();
+        }
+    }
+
     public class UpdateCheckResult
     {
         public bool Success { get; set; }
@@ -424,7 +438,8 @@ namespace DesktopMemo
             string token,
             AppData localData,
             long baseSyncVersion,
-            Dictionary<string, object> deletedIds)
+            Dictionary<string, object> deletedIds,
+            Dictionary<string, object> revivedIds = null)
         {
             var res = new CloudMergeResult();
             string baseUrl = NormalizeBaseUrl(serverUrl);
@@ -442,6 +457,10 @@ namespace DesktopMemo
                     { "data", localData ?? new AppData() },
                     { "deletedIds", deletedIds ?? new Dictionary<string, object>() }
                 };
+                if (revivedIds != null && revivedIds.Count > 0)
+                {
+                    payload["revivedIds"] = revivedIds;
+                }
                 using (var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/api/sync/merge"))
                 {
                     req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -462,6 +481,70 @@ namespace DesktopMemo
                         {
                             string dataJson = ser.Serialize(dict["data"]);
                             res.Data = ser.Deserialize<AppData>(dataJson);
+                            if (res.Data != null && res.Data.Parcels == null)
+                            {
+                                res.Data.Parcels = new List<ParcelItem>();
+                            }
+                        }
+                        return res;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+                return res;
+            }
+        }
+
+        public static async Task<ParcelExtractResult> ExtractParcelsViaCloudAsync(string serverUrl, string token, string text)
+        {
+            var res = new ParcelExtractResult();
+            string baseUrl = NormalizeBaseUrl(serverUrl);
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(token))
+            {
+                res.ErrorMessage = "请先登录云端账号后再使用 AI 识别";
+                return res;
+            }
+            try
+            {
+                var ser = CreateSerializer();
+                var payload = new Dictionary<string, object>
+                {
+                    { "text", text ?? "" }
+                };
+                using (var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/api/ai/extract-parcels"))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    req.Content = new StringContent(ser.Serialize(payload), Encoding.UTF8, "application/json");
+                    using (HttpResponseMessage resp = await SharedClient.SendAsync(req))
+                    {
+                        string body = await resp.Content.ReadAsStringAsync();
+                        var dict = ser.Deserialize<Dictionary<string, object>>(body);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            res.ErrorMessage = GetString(dict, "error", GetString(dict, "message", "HTTP " + (int)resp.StatusCode));
+                            return res;
+                        }
+                        res.Success = true;
+                        res.Reply = GetString(dict, "reply", "");
+                        if (dict != null && dict.ContainsKey("parcels") && dict["parcels"] is ArrayList)
+                        {
+                            var arr = (ArrayList)dict["parcels"];
+                            for (int i = 0; i < arr.Count; i++)
+                            {
+                                var item = arr[i] as Dictionary<string, object>;
+                                if (item == null) continue;
+                                string code = GetString(item, "code", "").Trim();
+                                if (string.IsNullOrEmpty(code)) continue;
+                                res.Parcels.Add(new ParcelItem
+                                {
+                                    Code = code,
+                                    Station = GetString(item, "station", "待确认驿站"),
+                                    Courier = GetString(item, "courier", "快递"),
+                                    Note = GetString(item, "note", "")
+                                });
+                            }
                         }
                         return res;
                     }

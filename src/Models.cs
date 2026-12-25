@@ -8,8 +8,8 @@ namespace DesktopMemo
 {
     public static partial class AppMeta
     {
-        public const string Version = "3.12.0";
-        public const string VersionTag = "v3.12";
+        public const string Version = "3.13.0";
+        public const string VersionTag = "v3.13";
     }
 
     public class DeadlineDisplayInfo
@@ -42,6 +42,7 @@ namespace DesktopMemo
         public bool Completed { get; set; }
         public string CompletedAtIso { get; set; }
         public string CreatedAtIso { get; set; }
+        public string UpdatedAtIso { get; set; }
         public string NoteId { get; set; }
         public List<string> AttachmentFiles { get; set; }
 
@@ -59,6 +60,7 @@ namespace DesktopMemo
             Completed = false;
             CompletedAtIso = "";
             CreatedAtIso = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            UpdatedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
             NoteId = "";
             AttachmentFiles = new List<string>();
         }
@@ -279,6 +281,7 @@ namespace DesktopMemo
         public bool Locked { get; set; }
         public bool Collapsed { get; set; }
         public bool Visible { get; set; }
+        public string UpdatedAtIso { get; set; }
 
         public StickyNote()
         {
@@ -299,6 +302,7 @@ namespace DesktopMemo
             Locked = false;
             Collapsed = false;
             Visible = true;
+            UpdatedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
         }
 
         public static string GetFilterModeLabel(string filterMode)
@@ -347,6 +351,7 @@ namespace DesktopMemo
         public List<int> CustomWeeks { get; set; }
         public List<int> ExcludedWeeks { get; set; }
         public string ColorHex { get; set; }
+        public string UpdatedAtIso { get; set; }
 
         public CourseItem()
         {
@@ -365,6 +370,7 @@ namespace DesktopMemo
             CustomWeeks = new List<int>();
             ExcludedWeeks = new List<int>();
             ColorHex = "#3B82F6";
+            UpdatedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
         }
 
         public bool OccursInWeek(int week)
@@ -1151,18 +1157,144 @@ namespace DesktopMemo
         }
     }
 
+    public class ParcelItem
+    {
+        public string Id { get; set; }
+        public string Code { get; set; }
+        public string Station { get; set; }
+        public string Courier { get; set; }
+        public string Note { get; set; }
+        public bool Completed { get; set; }
+        public string CompletedAtIso { get; set; }
+        public string CreatedAtIso { get; set; }
+        public string UpdatedAtIso { get; set; }
+
+        public ParcelItem()
+        {
+            Id = Guid.NewGuid().ToString("N").Substring(0, 12);
+            Code = "";
+            Station = "";
+            Courier = "";
+            Note = "";
+            Completed = false;
+            CompletedAtIso = "";
+            CreatedAtIso = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            UpdatedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        }
+    }
+
+    public class ParcelSmsParseResult
+    {
+        public string Code { get; set; }
+        public string Station { get; set; }
+        public string Courier { get; set; }
+
+        public ParcelSmsParseResult()
+        {
+            Code = "";
+            Station = "";
+            Courier = "";
+        }
+    }
+
+    public static class ParcelSmsParser
+    {
+        private static readonly string[] KnownCouriers = new string[]
+        {
+            "菜鸟驿站", "丰巢", "兔喜生活", "兔喜", "妈妈驿站", "京东派",
+            "顺丰速运", "顺丰", "京东快递", "京东", "中通", "圆通",
+            "韵达", "申通", "极兔", "邮政", "EMS", "德邦"
+        };
+
+        private static readonly Regex BracketCourierRegex = new Regex(@"[【\[]([^】\]]{2,16})[】\]]", RegexOptions.Compiled);
+        private static readonly Regex[] CodeRegexes = new Regex[]
+        {
+            new Regex(@"(?:取件码|提货码|取货码|领取码|取件编号|包裹码|密码)[为是：:\s]*([A-Za-z0-9]+(?:-[A-Za-z0-9]+){0,3})", RegexOptions.Compiled),
+            new Regex(@"(?:凭|请凭|使用|输入)[^\dA-Za-z]{0,4}([A-Za-z0-9]+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?|\d{4,8})", RegexOptions.Compiled),
+            new Regex(@"\b(\d{1,3}-\d{1,3}-\d{2,5})\b", RegexOptions.Compiled),
+            new Regex(@"\b([A-Za-z]-\d{1,3}-\d{2,4})\b", RegexOptions.Compiled),
+            new Regex(@"\b(\d{6})\b", RegexOptions.Compiled)
+        };
+        private static readonly Regex[] StationRegexes = new Regex[]
+        {
+            new Regex(@"(?:已到达|已到|已存入|已放至|请到|请前往|存放于|暂存至|送至|到)([^，。,\.\n；;！!]{2,26}?)(?=[，。,\.\n；;！!]|凭|取件|取.{0,4}包裹|请|领取|$)", RegexOptions.Compiled),
+            new Regex(@"([^\s，。,\.\[\]【】]{2,20}(?:驿站|丰巢柜|快递柜|快递点|服务站|超市|代收点|代收处|柜\s*\d*\s*号?[机口]?))", RegexOptions.Compiled)
+        };
+
+        public static ParcelSmsParseResult Parse(string text)
+        {
+            string raw = (text ?? "").Trim();
+            if (string.IsNullOrEmpty(raw)) return null;
+
+            var result = new ParcelSmsParseResult();
+            Match bm = BracketCourierRegex.Match(raw);
+            if (bm.Success)
+            {
+                result.Courier = bm.Groups[1].Value.Trim();
+            }
+            if (string.IsNullOrEmpty(result.Courier))
+            {
+                int bestIdx = int.MaxValue;
+                int bestLen = 0;
+                for (int i = 0; i < KnownCouriers.Length; i++)
+                {
+                    int idx = raw.IndexOf(KnownCouriers[i], StringComparison.OrdinalIgnoreCase);
+                    if (idx >= 0 && (idx < bestIdx || (idx == bestIdx && KnownCouriers[i].Length > bestLen)))
+                    {
+                        bestIdx = idx;
+                        bestLen = KnownCouriers[i].Length;
+                        result.Courier = KnownCouriers[i];
+                    }
+                }
+            }
+
+            for (int j = 0; j < CodeRegexes.Length; j++)
+            {
+                Match cm = CodeRegexes[j].Match(raw);
+                if (cm.Success && !string.IsNullOrEmpty(cm.Groups[1].Value))
+                {
+                    result.Code = cm.Groups[1].Value.Trim().ToUpperInvariant();
+                    break;
+                }
+            }
+
+            for (int k = 0; k < StationRegexes.Length; k++)
+            {
+                Match sm = StationRegexes[k].Match(raw);
+                if (sm.Success && !string.IsNullOrEmpty(sm.Groups[1].Value))
+                {
+                    result.Station = Regex.Replace(sm.Groups[1].Value, "^[到前往至去]+", "").Trim();
+                    break;
+                }
+            }
+
+            if (string.IsNullOrEmpty(result.Station) && !string.IsNullOrEmpty(result.Courier))
+            {
+                result.Station = result.Courier;
+            }
+
+            if (string.IsNullOrEmpty(result.Code) && string.IsNullOrEmpty(result.Station) && string.IsNullOrEmpty(result.Courier))
+            {
+                return null;
+            }
+            return result;
+        }
+    }
+
     public class AppData
     {
         public int SchemaVersion { get; set; }
         public List<MemoTask> Tasks { get; set; }
         public List<StickyNote> StickyNotes { get; set; }
+        public List<ParcelItem> Parcels { get; set; }
         public TimetableData Timetable { get; set; }
 
         public AppData()
         {
-            SchemaVersion = 2;
+            SchemaVersion = 3;
             Tasks = new List<MemoTask>();
             StickyNotes = new List<StickyNote>();
+            Parcels = new List<ParcelItem>();
             Timetable = new TimetableData();
         }
     }
