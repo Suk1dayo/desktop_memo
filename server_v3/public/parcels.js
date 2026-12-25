@@ -213,14 +213,16 @@
     ensureFxLoop();
   }
 
-  function spawnMistDissolve(rect, line) {
+  function spawnMistDissolve(rect, line, options = {}) {
     if (reduceMotion()) return;
     const pal = getMistPalette();
     const cx = rect.left + line.mx;
     const cy = rect.top + line.my;
+    const compact = Boolean(options.compact);
 
-    /* Layer A: 38 soft billowing vapor puffs */
-    for (let p = 0; p < 38; p++) {
+    /* Layer A: soft billowing vapor puffs */
+    const puffCount = compact ? 24 : 38;
+    for (let p = 0; p < puffCount; p++) {
       const along = (Math.random() - 0.5) * Math.max(rect.width, rect.height) * 0.96;
       const side = Math.random() < 0.5 ? -1 : 1;
       const across = Math.random() * 0.65 * Math.min(rect.width, rect.height) * 0.5 * side;
@@ -228,25 +230,27 @@
       let py = cy + line.uy * along + line.ny * across;
       px = Math.max(rect.left + 8, Math.min(rect.right - 8, px));
       py = Math.max(rect.top + 8, Math.min(rect.bottom - 8, py));
-      const isCore = p < 16;
+      const isCore = p < (compact ? 10 : 16);
       puffs.push({
         x: px,
         y: py,
         vx: line.nx * side * (16 + Math.random() * 42) + (Math.random() - 0.5) * 24,
         vy: line.ny * side * (16 + Math.random() * 34) - (18 + Math.random() * 34),
-        r0: 16 + Math.random() * 18,
-        r1: 42 + Math.random() * 34,
+        r0: compact ? 12 + Math.random() * 14 : 16 + Math.random() * 18,
+        r1: compact ? 32 + Math.random() * 26 : 42 + Math.random() * 34,
         life: Math.random() * 0.08,
-        ttl: 0.78 + Math.random() * 0.56,
+        ttl: compact ? 0.66 + Math.random() * 0.44 : 0.78 + Math.random() * 0.56,
         drag: 0.96,
         alpha: isCore ? 0.11 + Math.random() * 0.07 : 0.06 + Math.random() * 0.05,
         rgb: isCore ? pal.mistCoreRgb : pal.mistRgb,
       });
     }
 
-    /* Layer B: 280 ultra-fine silky mist grains (0.6-2.1px) */
-    for (let i = 0; i < 280; i++) {
-      const onSeam = i < 84;
+    /* Layer B: ultra-fine silky mist grains (0.6-2.1px) */
+    const grainCount = compact ? 170 : 280;
+    const seamCount = compact ? 52 : 84;
+    for (let i = 0; i < grainCount; i++) {
+      const onSeam = i < seamCount;
       let x;
       let y;
       let distFromSeam;
@@ -457,20 +461,21 @@
     });
   }
 
-  /* ---------- Slice -> Exact Polygon Split -> Fine Mist Dissolve ---------- */
-  async function completeParcel(parcel, slot, card, localSlash) {
-    if (!bridge || card.dataset.completing === '1') return;
+  /* ---------- Shared Razor-Glint + Polygon Split + Mist Dissolve Engine ---------- */
+  async function runSlashDissolve(slot, card, localSlash, options = {}) {
+    if (!slot || !card || card.dataset.completing === '1') return false;
     card.dataset.completing = '1';
     card.classList.add('is-splitting');
     activeSlash = null;
 
-    playSlashSound();
+    if (options.sound !== false) playSlashSound();
 
+    const compact = Boolean(options.compact);
     const rect = card.getBoundingClientRect();
     const w = rect.width;
     const h = rect.height;
 
-    if (reduceMotion()) {
+    if (reduceMotion() || w < 10 || h < 10) {
       card.style.transition = 'opacity 140ms ease';
       card.style.opacity = '0';
       await new Promise((r) => setTimeout(r, 150));
@@ -488,7 +493,7 @@
         sweepNeeded = false;
       } else {
         const sign = slashParity++ % 2 === 0 ? -1 : 1;
-        const angleDeg = sign * (13 + Math.random() * 6);
+        const angleDeg = sign * (compact ? 9 + Math.random() * 5 : 13 + Math.random() * 6);
         const rad = (angleDeg * Math.PI) / 180;
         const ux = Math.cos(rad);
         const uy = Math.sin(rad);
@@ -507,7 +512,7 @@
         const sy1 = rect.top + y1;
         const sx2 = rect.left + x2;
         const sy2 = rect.top + y2;
-        await animateRange(200, (t) => {
+        await animateRange(compact ? 170 : 200, (t) => {
           const e = 1 - Math.pow(1 - t, 2.4);
           const curX = sx1 + (sx2 - sx1) * e;
           const curY = sy1 + (sy2 - sy1) * e;
@@ -524,7 +529,7 @@
         x2: rect.left + line.endX,
         y2: rect.top + line.endY,
         life: 0,
-        ttl: 0.28,
+        ttl: compact ? 0.24 : 0.28,
       };
       ensureFxLoop();
 
@@ -541,12 +546,13 @@
       splitLayer.className = 'ws-parcel-split-layer';
       splitLayer.setAttribute('aria-hidden', 'true');
 
+      const baseClass = options.cardClass || 'ws-parcel-card';
       const halfA = card.cloneNode(true);
-      halfA.className = 'ws-parcel-card ws-parcel-split-half';
+      halfA.className = `${baseClass} ws-parcel-split-half`;
       halfA.style.clipPath = polygonCss(polyA);
 
       const halfB = card.cloneNode(true);
-      halfB.className = 'ws-parcel-card ws-parcel-split-half';
+      halfB.className = `${baseClass} ws-parcel-split-half`;
       halfB.style.clipPath = polygonCss(polyB);
 
       splitLayer.appendChild(halfA);
@@ -554,84 +560,69 @@
       slot.appendChild(splitLayer);
       card.classList.add('is-hidden-for-split');
 
-      const sep = 15;
+      const sep = compact ? 11 : 15;
       const shiftX = line.nx * sep;
       const shiftY = line.ny * sep;
-      const slideX = line.ux * 5;
-      const slideY = line.uy * 5;
+      const slideX = line.ux * (compact ? 4 : 5);
+      const slideY = line.uy * (compact ? 4 : 5);
+      const splitDur = compact ? 390 : 480;
 
       const animA = halfA.animate(
         [
           { transform: 'translate(0px, 0px) rotate(0deg)', opacity: 1, filter: 'blur(0px)' },
           {
-            transform: `translate(${(shiftX + slideX).toFixed(1)}px,${(shiftY + slideY).toFixed(1)}px) rotate(1.6deg)`,
+            transform: `translate(${(shiftX + slideX).toFixed(1)}px,${(shiftY + slideY).toFixed(1)}px) rotate(1.4deg)`,
             opacity: 0.92,
             filter: 'blur(0.4px)',
             offset: 0.42,
           },
           {
-            transform: `translate(${(shiftX * 1.9 + slideX * 2).toFixed(1)}px,${(shiftY * 1.9 - 10).toFixed(1)}px) rotate(2.8deg) scale(0.985)`,
+            transform: `translate(${(shiftX * 1.9 + slideX * 2).toFixed(1)}px,${(shiftY * 1.9 - (compact ? 7 : 10)).toFixed(1)}px) rotate(2.5deg) scale(0.985)`,
             opacity: 0,
-            filter: 'blur(6px)',
+            filter: 'blur(5px)',
           },
         ],
-        { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+        { duration: splitDur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
       );
       const animB = halfB.animate(
         [
           { transform: 'translate(0px, 0px) rotate(0deg)', opacity: 1, filter: 'blur(0px)' },
           {
-            transform: `translate(${(-shiftX - slideX).toFixed(1)}px,${(-shiftY - slideY).toFixed(1)}px) rotate(-1.6deg)`,
+            transform: `translate(${(-shiftX - slideX).toFixed(1)}px,${(-shiftY - slideY).toFixed(1)}px) rotate(-1.4deg)`,
             opacity: 0.92,
             filter: 'blur(0.4px)',
             offset: 0.42,
           },
           {
-            transform: `translate(${(-shiftX * 1.9 - slideX * 2).toFixed(1)}px,${(-shiftY * 1.9 - 4).toFixed(1)}px) rotate(-2.8deg) scale(0.985)`,
+            transform: `translate(${(-shiftX * 1.9 - slideX * 2).toFixed(1)}px,${(-shiftY * 1.9 - (compact ? 3 : 4)).toFixed(1)}px) rotate(-2.5deg) scale(0.985)`,
             opacity: 0,
-            filter: 'blur(6px)',
+            filter: 'blur(5px)',
           },
         ],
-        { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+        { duration: splitDur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
       );
 
-      await new Promise((r) => setTimeout(r, 95));
-      spawnMistDissolve(rect, line);
+      await new Promise((r) => setTimeout(r, compact ? 75 : 95));
+      spawnMistDissolve(rect, line, { compact });
       await Promise.allSettled([animA.finished, animB.finished]);
       splitLayer.remove();
     }
 
-    /* Smooth slot height collapse */
     const slotH = slot.getBoundingClientRect().height;
     slot.style.overflow = 'hidden';
     if (typeof slot.animate === 'function' && !reduceMotion()) {
       const collapse = slot.animate(
         [{ height: `${slotH}px`, opacity: 1 }, { height: '0px', opacity: 0 }],
-        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+        { duration: compact ? 190 : 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
       );
       await collapse.finished.catch(() => {});
     }
-
-    const st = bridge.getState();
-    if (!st.data) return;
-    const snapshotData = JSON.parse(JSON.stringify(st.data));
-    const snapshotDeleted = bridge.cloneTombstones(st.deletedIds);
-    const list = getParcelsArray();
-    const hit = list.find((p) => p.Id === parcel.Id);
-    if (hit) {
-      const ts = bridge.nowIsoLocal();
-      hit.Completed = true;
-      hit.CompletedAtIso = ts;
-      hit.UpdatedAtIso = ts;
-      bridge.pushUndo(`已取走「${hit.Code}」`, snapshotData, snapshotDeleted);
-      await bridge.pushMergeToCloud(`已取走 ${hit.Code}`);
-    } else {
-      render();
-    }
+    return true;
   }
 
   /* ---------- Any-Angle Touch Slash Gesture (Strictly Non-Mouse) ---------- */
-  function attachAnyAngleSlash(parcel, slot, card) {
+  function attachTouchSlash(slot, card, onCommit) {
+    if (!slot || !card || typeof onCommit !== 'function') return;
     let pointerId = null;
     let startX = 0;
     let startY = 0;
@@ -643,7 +634,7 @@
     card.addEventListener('pointerdown', (ev) => {
       if (card.dataset.completing === '1') return;
       if (ev.pointerType === 'mouse') return;
-      if (ev.target && ev.target.closest('button, a, input')) return;
+      if (ev.target && ev.target.closest('button, a, input, select, textarea')) return;
       pointerId = ev.pointerId;
       startX = lastX = ev.clientX;
       startY = lastY = ev.clientY;
@@ -697,7 +688,7 @@
       const rect = card.getBoundingClientRect();
       const threshold = Math.max(58, rect.width * 0.22);
       if (dist >= threshold || (dist >= 48 && vel > 0.45)) {
-        completeParcel(parcel, slot, card, {
+        onCommit({
           x1: startX - rect.left,
           y1: startY - rect.top,
           x2: endX - rect.left,
@@ -715,6 +706,35 @@
       locked = false;
       activeSlash = null;
     });
+  }
+
+  async function completeParcel(parcel, slot, card, localSlash) {
+    if (!bridge || card.dataset.completing === '1') return;
+    const ok = await runSlashDissolve(slot, card, localSlash, { cardClass: 'ws-parcel-card' });
+    if (!ok) return;
+
+    const st = bridge.getState();
+    if (!st.data) return;
+    const snapshotData = JSON.parse(JSON.stringify(st.data));
+    const snapshotDeleted = bridge.cloneTombstones(st.deletedIds);
+    const list = getParcelsArray();
+    const hit = list.find((p) => p.Id === parcel.Id);
+    if (hit) {
+      const ts = bridge.nowIsoLocal();
+      hit.Completed = true;
+      hit.CompletedAtIso = ts;
+      hit.UpdatedAtIso = ts;
+      bridge.pushUndo(`已取走「${hit.Code}」`, snapshotData, snapshotDeleted, {
+        touched: [{ kind: 'Parcels', ids: [hit.Id] }],
+      });
+      await bridge.pushMergeToCloud(`已取走 ${hit.Code}`);
+    } else {
+      render();
+    }
+  }
+
+  function attachAnyAngleSlash(parcel, slot, card) {
+    attachTouchSlash(slot, card, (localSlash) => completeParcel(parcel, slot, card, localSlash));
   }
 
   /* ---------- Render Shelf & History ---------- */
@@ -1063,7 +1083,9 @@
         const snapshotDeleted = bridge.cloneTombstones(st.deletedIds);
         completed.forEach((p) => bridge.markDeleted('Parcels', p.Id));
         st.data.Parcels = list.filter((p) => !p || !p.Completed);
-        bridge.pushUndo(`已清空 ${completed.length} 条已取记录`, snapshotData, snapshotDeleted);
+        bridge.pushUndo(`已清空 ${completed.length} 条已取记录`, snapshotData, snapshotDeleted, {
+          revived: { Parcels: completed.map((p) => p.Id) },
+        });
         await bridge.pushMergeToCloud('已清空已取记录');
       });
     }
@@ -1243,6 +1265,12 @@
     bindDialogAndControls();
     render();
   }
+
+  window.DesktopMemoSlashFx = {
+    runSlashDissolve,
+    attachTouchSlash,
+    playSlashSound,
+  };
 
   window.DesktopMemoParcels = {
     init,

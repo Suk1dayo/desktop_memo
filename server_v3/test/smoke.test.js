@@ -317,17 +317,50 @@ async function runTests() {
     assert.equal(merge2.json.data.Parcels.length, 1);
     assert.equal(merge2.json.data.Parcels[0].Id, 'p1');
 
-    const mergeNoop = await jsonReq(baseUrl, '/api/sync/merge', {
+    // Undo resurrection: revivedIds removes tombstone and brings p2 back + newer UpdatedAtIso reverts Completed
+    const mergeRevive = await jsonReq(baseUrl, '/api/sync/merge', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: {
         baseSyncVersion: merge2.json.syncVersion,
-        deletedIds: merge2.json.deletedIds,
-        data: merge2.json.data,
+        revivedIds: { Parcels: ['p2'] },
+        data: {
+          Parcels: [
+            { Id: 'p1', Code: '3-2-1048', Station: '学生活动中心驿站', Courier: '菜鸟驿站', Note: '键帽', Completed: false, CreatedAtIso: '2026-11-28 10:02:00', UpdatedAtIso: '2026-12-25T16:00:00.000Z' },
+            { Id: 'p2', Code: '998877', Station: '待删丰巢柜', Courier: '丰巢', Note: '', Completed: false, CompletedAtIso: '', CreatedAtIso: '2026-11-28 10:00:00', UpdatedAtIso: '2026-12-25T16:00:00.000Z' },
+          ],
+        },
+      },
+    });
+    assert.equal(mergeRevive.status, 200);
+    assert.equal(mergeRevive.json.data.Parcels.length, 2, 'revivedIds must restore tombstoned parcel');
+    assert.ok(!mergeRevive.json.deletedIds.Parcels?.p2, 'revived parcel tombstone must be cleared');
+    assert.equal(mergeRevive.json.data.Parcels.find((p) => p.Id === 'p2').Completed, false, 'newer UpdatedAtIso must revert Completed');
+
+    // Cleanly delete p2 again so subsequent task/parcel count assertions stay consistent
+    const mergeReDelete = await jsonReq(baseUrl, '/api/sync/merge', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: {
+        baseSyncVersion: mergeRevive.json.syncVersion,
+        deletedIds: { Parcels: { p2: Date.now() + 9000 } },
+        data: { Parcels: [] },
+      },
+    });
+    assert.equal(mergeReDelete.status, 200);
+    assert.equal(mergeReDelete.json.data.Parcels.length, 1);
+
+    const mergeNoop = await jsonReq(baseUrl, '/api/sync/merge', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: {
+        baseSyncVersion: mergeReDelete.json.syncVersion,
+        deletedIds: mergeReDelete.json.deletedIds,
+        data: mergeReDelete.json.data,
       },
     });
     assert.equal(mergeNoop.status, 200);
-    assert.equal(mergeNoop.json.syncVersion, merge2.json.syncVersion, 'No-op merge must not increment syncVersion');
+    assert.equal(mergeNoop.json.syncVersion, mergeReDelete.json.syncVersion, 'No-op merge must not increment syncVersion');
     assert.equal(mergeNoop.json.noChanges, true, 'No-op merge must report noChanges=true');
 
     const upAttach = await jsonReq(baseUrl, '/api/sync/attachments', {
@@ -700,7 +733,7 @@ async function runTests() {
     const appHtmlRes = await fetch(`${baseUrl}/app`);
     assert.equal(appHtmlRes.status, 200);
     const appHtmlText = await appHtmlRes.text();
-    assert.ok(appHtmlText.includes('DesktopMemo 在线工作台'));
+    assert.ok(appHtmlText.includes('登录云端工作台'));
     assert.ok(appHtmlText.includes('id="wsAuthDialog"'));
     assert.ok(appHtmlText.includes('id="tab-account"'), '/app must include dedicated account hub tab');
     assert.ok(appHtmlText.includes('id="wsQuickAddForm"'), '/app must include quick-add form');
@@ -717,6 +750,9 @@ async function runTests() {
     assert.ok(appHtmlText.includes('id="tab-parcels"'), '/app must include parcels pickup tab');
     assert.ok(appHtmlText.includes('id="parcelDialog"'), '/app must include parcel entry & AI dialog');
     assert.ok(appHtmlText.includes('id="parcelAiExtractBtn"'), '/app must include AI parcel extract button');
+    assert.ok(appHtmlText.includes('id="wsTasksViewSwitch"'), '/app must include unified tasks view switcher');
+    assert.ok(appHtmlText.includes('id="wsQuickAddAiBtn"'), '/app must include quick-add AI extract trigger');
+    assert.ok(appHtmlText.includes('ws-drawer-dialog'), '/app must include left slide-out mobile drawer');
 
     const publicDir = path.join(__dirname, '..', 'public');
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;

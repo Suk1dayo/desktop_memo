@@ -31,8 +31,8 @@
   <title>DesktopMemo · 用户空间与在线工作台</title>
   <meta name="description" content="DesktopMemo 云端用户空间与在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签、AI 截图提取与个人云端设置。">
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="stylesheet" href="/workspace.css?v=3.12.7">
-  <link rel="stylesheet" href="/parcels.css?v=3.12.7">
+  <link rel="stylesheet" href="/workspace.css?v=3.12.9">
+  <link rel="stylesheet" href="/parcels.css?v=3.12.9">
   <link rel="stylesheet" href="/christmas.css?v=3.12.6">
 </head>
 <body>
@@ -53,103 +53,119 @@
     </div>
   </div>
 
-  <!-- 访客/未登录背景页（配合登录弹窗使用） -->
+  <!-- 访客/未登录一体化界面（无弹窗遮挡重叠） -->
   <main id="wsGuestView" class="ws-guest-view hidden" aria-label="登录工作台">
-    <section class="ws-guest-card">
-      <div class="ws-auth-brand">
-        <img src="/logo.png" alt="DesktopMemo Logo" class="ws-logo">
-        <div>
-          <div class="ws-boot-title-row">
-            <strong>DesktopMemo 在线工作台</strong>
-            <span class="ws-version-pill">v3.12</span>
-          </div>
-          <p class="ws-muted">四象限日程 · 课表视图 · 便签 · 永久自动云同步 (gyer.top)</p>
+    <div class="ws-guest-topbar">
+      <a href="/?home=1" class="ws-guest-brand-link">
+        <img src="/logo.png" alt="DesktopMemo Logo" class="ws-logo-sm">
+        <strong>DesktopMemo</strong>
+        <span class="ws-version-pill">v3.12</span>
+      </a>
+      <button type="button" class="dm-theme-orb" data-theme-toggle aria-label="切换明暗主题"></button>
+    </div>
+
+    <div class="ws-guest-shell">
+      <section class="ws-guest-intro" aria-label="功能概览">
+        <h1 class="ws-guest-headline">安静整理待办、课表与取件码</h1>
+        <p class="ws-muted">网页、Windows 桌面端与手机端实时加密同步，打开即用。</p>
+        <ul class="ws-guest-highlights">
+          <li class="ws-guest-chip">
+            <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+            <span>四象限与日程双视图</span>
+          </li>
+          <li class="ws-guest-chip">
+            <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>单双周高校课表</span>
+          </li>
+          <li class="ws-guest-chip">
+            <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>取件盒一划消散</span>
+          </li>
+          <li class="ws-guest-chip">
+            <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+            <span>AI 截图与文本识别</span>
+          </li>
+        </ul>
+        <div class="ws-guest-actions">
+          <a href="/download" class="btn btn-secondary btn-sm">下载桌面客户端</a>
+          <a href="/?home=1" class="btn btn-ghost btn-sm">返回官网介绍</a>
         </div>
-      </div>
-      <div class="ws-guest-highlights">
-        <div class="ws-guest-chip">四象限统筹 DDL</div>
-        <div class="ws-guest-chip">单双周课表</div>
-        <div class="ws-guest-chip">桌面便签实时同步</div>
-        <div class="ws-guest-chip">AI 截图提取待办</div>
-      </div>
-      <div class="ws-guest-actions">
-        <button type="button" id="wsOpenLoginModalBtn" class="btn btn-primary">打开登录弹窗</button>
-        <a href="/?auth=register" class="btn btn-secondary">注册新账号</a>
-        <a href="/download" class="btn btn-ghost">下载桌面客户端</a>
-      </div>
-    </section>
+      </section>
+
+      <section class="ws-guest-card" aria-labelledby="wsLoginPanelTitle">
+        <div class="ws-guest-card-head">
+          <h2 id="wsLoginPanelTitle">登录云端工作台</h2>
+          <p class="ws-muted-sm">连接 gyer.top 自动同步</p>
+        </div>
+
+        <div id="wsAuthTabsBar" class="ws-auth-tabs hidden" role="tablist" aria-label="登录方式">
+          <button type="button" role="tab" class="ws-auth-tab active" id="wsTabEmailBtn" data-ws-auth-tab="email" aria-selected="true">邮箱登录</button>
+          <button type="button" role="tab" class="ws-auth-tab" id="wsTabWechatBtn" data-ws-auth-tab="wechat" aria-selected="false">微信扫码登录</button>
+        </div>
+
+        <form id="wsLoginForm" class="ws-form" role="tabpanel" aria-labelledby="wsTabEmailBtn" novalidate>
+          <div class="ws-field">
+            <label for="wsLoginEmail">邮箱地址</label>
+            <input id="wsLoginEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" autofocus required>
+          </div>
+          <div class="ws-field">
+            <label for="wsLoginPassword">登录密码</label>
+            <input id="wsLoginPassword" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+          </div>
+          <div id="wsLoginMsg" class="ws-status hidden" role="status" aria-live="polite"></div>
+          <button type="submit" id="wsLoginSubmitBtn" class="btn btn-primary btn-block">登录并打开工作台</button>
+        </form>
+
+        <div id="wsWechatPanel" class="ws-wx-panel" role="tabpanel" aria-labelledby="wsTabWechatBtn" hidden>
+          <div class="ws-wx-qr-card">
+            <div class="ws-wx-qr-frame">
+              <img id="wsWxQrImg" alt="微信小程序登录码" width="180" height="180" class="hidden">
+              <span id="wsWxQrPlaceholder" class="ws-muted-sm">正在生成小程序码...</span>
+            </div>
+            <p id="wsWxQrStatus" class="ws-muted-sm" role="status" aria-live="polite">请使用微信扫描上方小程序码登录</p>
+            <button type="button" id="wsWxRefreshBtn" class="btn btn-secondary btn-xs">
+              <svg class="dm-ico dm-ico-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <span>刷新二维码</span>
+            </button>
+          </div>
+
+          <div id="wsWxBindBox" class="ws-wx-bind-box hidden">
+            <p class="ws-muted-sm">扫码成功，首次登录请绑定已有邮箱账号或直接新建账号：</p>
+            <form id="wsWxBindForm" class="ws-form" novalidate>
+              <div class="ws-field">
+                <label for="wsWxBindEmail">已有账号邮箱</label>
+                <input id="wsWxBindEmail" type="email" autocomplete="username" placeholder="name@example.com" required>
+              </div>
+              <div class="ws-field">
+                <label for="wsWxBindPassword">登录密码</label>
+                <input id="wsWxBindPassword" type="password" autocomplete="current-password" placeholder="输入原密码确认" required>
+              </div>
+              <div class="ws-wx-bind-actions">
+                <button type="button" id="wsWxCreateBtn" class="btn btn-secondary btn-sm">微信新建账号</button>
+                <button type="submit" class="btn btn-primary btn-sm">确认绑定</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="ws-auth-links">
+          <a href="/?auth=register">注册新账号</a>
+          <a href="/?auth=reset">忘记密码</a>
+        </div>
+      </section>
+    </div>
   </main>
 
-  <!-- 原生模态登录弹窗 -->
+  <!-- 备用模态登录容器（未登录时默认直接渲染一体化页面，不再叠加弹窗） -->
   <dialog id="wsAuthDialog" class="ws-auth-dialog" closedby="any" aria-labelledby="wsAuthDialogTitle">
     <div class="ws-auth-dialog-inner">
       <header class="ws-dialog-head">
-        <div class="ws-auth-brand ws-auth-brand-compact">
-          <img src="/logo.png" alt="DesktopMemo Logo" class="ws-logo-sm">
-          <div>
-            <h1 id="wsAuthDialogTitle">登录云端工作台</h1>
-          </div>
-        </div>
-        <button type="button" class="btn btn-ghost btn-xs ws-icon-btn" data-close-dialog="wsAuthDialog" aria-label="关闭登录窗口">
+        <h2 id="wsAuthDialogTitle">登录云端工作台</h2>
+        <button type="button" class="btn btn-ghost btn-xs ws-icon-btn" data-close-dialog="wsAuthDialog" aria-label="关闭">
           <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </header>
-
-      <div id="wsAuthTabsBar" class="ws-auth-tabs hidden" role="tablist" aria-label="登录方式">
-        <button type="button" role="tab" class="ws-auth-tab active" id="wsTabEmailBtn" data-ws-auth-tab="email" aria-selected="true">邮箱登录</button>
-        <button type="button" role="tab" class="ws-auth-tab" id="wsTabWechatBtn" data-ws-auth-tab="wechat" aria-selected="false">微信扫码登录</button>
-      </div>
-
-      <form id="wsLoginForm" class="ws-form" role="tabpanel" aria-labelledby="wsTabEmailBtn" novalidate>
-        <div class="ws-field">
-          <label for="wsLoginEmail">邮箱地址</label>
-          <input id="wsLoginEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" autofocus required>
-        </div>
-        <div class="ws-field">
-          <label for="wsLoginPassword">登录密码</label>
-          <input id="wsLoginPassword" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
-        </div>
-        <div id="wsLoginMsg" class="ws-status hidden" role="status" aria-live="polite"></div>
-        <button type="submit" id="wsLoginSubmitBtn" class="btn btn-primary btn-block">登录并打开工作台</button>
-      </form>
-
-      <div id="wsWechatPanel" class="ws-wx-panel" role="tabpanel" aria-labelledby="wsTabWechatBtn" hidden>
-        <div class="ws-wx-qr-card">
-          <div class="ws-wx-qr-frame">
-            <img id="wsWxQrImg" alt="微信小程序登录码" width="180" height="180" class="hidden">
-            <span id="wsWxQrPlaceholder" class="ws-muted-sm">正在生成小程序码...</span>
-          </div>
-          <p id="wsWxQrStatus" class="ws-muted-sm" role="status" aria-live="polite">请使用微信扫描上方小程序码登录</p>
-          <button type="button" id="wsWxRefreshBtn" class="btn btn-secondary btn-xs">
-            <svg class="dm-ico dm-ico-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-            <span>刷新二维码</span>
-          </button>
-        </div>
-
-        <div id="wsWxBindBox" class="ws-wx-bind-box hidden">
-          <p class="ws-muted-sm">扫码成功，首次登录请绑定已有邮箱账号或直接新建账号：</p>
-          <form id="wsWxBindForm" class="ws-form" novalidate>
-            <div class="ws-field">
-              <label for="wsWxBindEmail">已有账号邮箱</label>
-              <input id="wsWxBindEmail" type="email" autocomplete="username" placeholder="name@example.com" required>
-            </div>
-            <div class="ws-field">
-              <label for="wsWxBindPassword">登录密码</label>
-              <input id="wsWxBindPassword" type="password" autocomplete="current-password" placeholder="输入原密码确认" required>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" id="wsWxCreateBtn" class="btn btn-secondary btn-sm" style="flex:1;">微信新建账号</button>
-              <button type="submit" class="btn btn-primary btn-sm" style="flex:1;">确认绑定</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div class="ws-auth-links">
-        <a href="/?auth=register">注册账号 / 忘记密码</a>
-        <a href="/download">下载桌面客户端</a>
-        <a href="/?home=1">返回官网介绍</a>
-      </div>
+      <p class="ws-muted-sm">请在主登录区域输入邮箱或微信扫码登录。</p>
     </div>
   </dialog>
 
@@ -166,11 +182,7 @@
       <nav class="ws-nav" role="tablist" aria-label="功能视图">
         <button type="button" class="ws-nav-item active" data-tab="quadrants" role="tab" aria-selected="true">
           <svg class="dm-ico ws-nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
-          <span>四象限总览</span>
-        </button>
-        <button type="button" class="ws-nav-item" data-tab="schedule" role="tab" aria-selected="false">
-          <svg class="dm-ico ws-nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span>日程与 DDL</span>
+          <span>待办</span>
         </button>
         <button type="button" class="ws-nav-item" data-tab="timetable" role="tab" aria-selected="false">
           <svg class="dm-ico ws-nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 10v11M15 10v11"/></svg>
@@ -246,19 +258,31 @@
       </div>
 
       <div class="ws-content">
-        <!-- 1. 四象限视图 -->
+        <!-- 1. 统一待办视图（四象限 + 日程列表双模式） -->
         <section id="tab-quadrants" class="ws-view active">
-          <div class="ws-stats-strip" id="wsStatsStrip"></div>
+          <div class="ws-tasks-headbar">
+            <div class="ws-stats-strip" id="wsStatsStrip" aria-label="任务统计"></div>
+            <div class="ws-view-switch" id="wsTasksViewSwitch" role="tablist" aria-label="待办视图切换">
+              <button type="button" class="ws-view-tab active" data-tasks-view="quadrants" role="tab" aria-selected="true">四象限</button>
+              <button type="button" class="ws-view-tab" data-tasks-view="list" role="tab" aria-selected="false">日程列表</button>
+            </div>
+          </div>
+
           <form id="wsQuickAddForm" class="ws-quick-add" novalidate>
-            <input id="wsQuickAddInput" type="text" maxlength="120" placeholder="随手记一条新待办，按 Enter 直接加入象限并同步…" aria-label="快速新建待办标题" required>
+            <input id="wsQuickAddInput" type="text" maxlength="200" placeholder="随手记一条待办，或粘贴通知点右侧 AI 识别…" aria-label="快速新建待办标题" required>
             <select id="wsQuickAddQuad" aria-label="选择四象限">
-              <option value="1">Q1 · 重要且紧急</option>
-              <option value="2" selected>Q2 · 重要不紧急</option>
-              <option value="3">Q3 · 紧急不重要</option>
-              <option value="4">Q4 · 不重要不紧急</option>
+              <option value="1">Q1</option>
+              <option value="2" selected>Q2</option>
+              <option value="3">Q3</option>
+              <option value="4">Q4</option>
             </select>
+            <button type="button" id="wsQuickAddAiBtn" class="btn btn-secondary btn-sm ws-quick-ai-btn" title="使用 AI 自动拆解并识别截止时间">
+              <svg class="dm-ico dm-ico-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+              <span>AI 识别</span>
+            </button>
             <button type="submit" id="wsQuickAddBtn" class="btn btn-primary btn-sm">+ 速记</button>
           </form>
+
           <div class="ws-quad-grid" id="wsQuadGrid">
             <article class="ws-quad-card" data-q="1">
               <header class="ws-quad-head">
@@ -268,7 +292,10 @@
                 </div>
                 <span class="ws-count" id="qCount1">0</span>
               </header>
-              <div class="ws-quad-list" id="qList1"></div>
+              <div class="ws-quad-list-wrap">
+                <div class="ws-quad-list" id="qList1"></div>
+                <button type="button" class="ws-quad-more-hint hidden" id="qMore1"></button>
+              </div>
             </article>
             <article class="ws-quad-card" data-q="2">
               <header class="ws-quad-head">
@@ -278,7 +305,10 @@
                 </div>
                 <span class="ws-count" id="qCount2">0</span>
               </header>
-              <div class="ws-quad-list" id="qList2"></div>
+              <div class="ws-quad-list-wrap">
+                <div class="ws-quad-list" id="qList2"></div>
+                <button type="button" class="ws-quad-more-hint hidden" id="qMore2"></button>
+              </div>
             </article>
             <article class="ws-quad-card" data-q="3">
               <header class="ws-quad-head">
@@ -288,7 +318,10 @@
                 </div>
                 <span class="ws-count" id="qCount3">0</span>
               </header>
-              <div class="ws-quad-list" id="qList3"></div>
+              <div class="ws-quad-list-wrap">
+                <div class="ws-quad-list" id="qList3"></div>
+                <button type="button" class="ws-quad-more-hint hidden" id="qMore3"></button>
+              </div>
             </article>
             <article class="ws-quad-card" data-q="4">
               <header class="ws-quad-head">
@@ -298,23 +331,25 @@
                 </div>
                 <span class="ws-count" id="qCount4">0</span>
               </header>
-              <div class="ws-quad-list" id="qList4"></div>
+              <div class="ws-quad-list-wrap">
+                <div class="ws-quad-list" id="qList4"></div>
+                <button type="button" class="ws-quad-more-hint hidden" id="qMore4"></button>
+              </div>
             </article>
           </div>
-        </section>
 
-        <!-- 2. 日程与 DDL -->
-        <section id="tab-schedule" class="ws-view hidden">
-          <div class="ws-toolbar">
-            <div class="ws-pills" id="scheduleFilterPills" role="group" aria-label="日程筛选">
-              <button type="button" class="ws-pill active" data-filter="active">待办日程</button>
-              <button type="button" class="ws-pill" data-filter="overdue">已超时</button>
-              <button type="button" class="ws-pill" data-filter="done">已完成</button>
-              <button type="button" class="ws-pill" data-filter="all">全部</button>
+          <div id="wsSchedulePanel" class="ws-schedule-panel hidden">
+            <div class="ws-toolbar">
+              <div class="ws-pills" id="scheduleFilterPills" role="group" aria-label="日程筛选">
+                <button type="button" class="ws-pill active" data-filter="active">待办</button>
+                <button type="button" class="ws-pill" data-filter="overdue">已超时</button>
+                <button type="button" class="ws-pill" data-filter="done">已完成</button>
+                <button type="button" class="ws-pill" data-filter="all">全部</button>
+              </div>
+              <input type="search" id="scheduleSearchInput" class="ws-search" placeholder="搜索标题、备注或理由…" aria-label="搜索日程">
             </div>
-            <input type="search" id="scheduleSearchInput" class="ws-search" placeholder="搜索标题、备注或理由…" aria-label="搜索日程">
+            <div id="wsScheduleList" class="ws-schedule-list"></div>
           </div>
-          <div id="wsScheduleList" class="ws-schedule-list"></div>
         </section>
 
         <!-- 3. 每周课表 -->
@@ -547,35 +582,27 @@
       </button>
     </div>
 
-    <!-- 移动端底部 Tab 栏 -->
+    <!-- 移动端底部 Tab 栏（精简为 5 个高频入口） -->
     <nav class="ws-mobile-tabs" aria-label="移动端切换">
       <button type="button" class="ws-mob-tab active" data-tab="quadrants">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
-        <span>象限</span>
-      </button>
-      <button type="button" class="ws-mob-tab" data-tab="schedule">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        <span>日程</span>
+        <svg class="dm-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+        <span>待办</span>
       </button>
       <button type="button" class="ws-mob-tab" data-tab="timetable">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        <svg class="dm-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         <span>课表</span>
       </button>
       <button type="button" class="ws-mob-tab" data-tab="notes">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
+        <svg class="dm-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
         <span>便签</span>
       </button>
       <button type="button" class="ws-mob-tab" data-tab="parcels">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        <svg class="dm-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
         <span>取件</span>
       </button>
       <button type="button" class="ws-mob-tab" data-tab="extract">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+        <svg class="dm-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
         <span>AI</span>
-      </button>
-      <button type="button" class="ws-mob-tab" data-tab="account">
-        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
-        <span>我的</span>
       </button>
     </nav>
   </div>
@@ -834,31 +861,91 @@
     </form>
   </dialog>
 
-  <!-- 移动端功能与账号菜单弹窗 -->
-  <dialog id="wsMobileMenuDialog" class="ws-mobile-menu-dialog" closedby="any" aria-labelledby="wsMobileMenuTitle">
-    <div class="ws-dialog-box">
-      <header class="ws-dialog-head">
-        <h3 id="wsMobileMenuTitle">账号与功能菜单</h3>
+  <!-- 移动端左侧滑出导航抽屉 -->
+  <dialog id="wsMobileMenuDialog" class="ws-drawer-dialog" closedby="any" aria-labelledby="wsMobileMenuTitle">
+    <div class="ws-drawer-inner">
+      <header class="ws-drawer-head">
+        <div class="ws-drawer-brand">
+          <img src="/logo.png" alt="DesktopMemo" class="ws-logo-sm">
+          <strong id="wsMobileMenuTitle">DesktopMemo</strong>
+        </div>
         <button type="button" class="btn btn-ghost btn-xs ws-icon-btn" data-close-dialog="wsMobileMenuDialog" aria-label="关闭菜单"><svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </header>
-      <div class="ws-user-box">
-        <div class="ws-user-name" id="wsMobUserName">—</div>
-        <div class="ws-user-email" id="wsMobUserEmail">—</div>
+
+      <button type="button" class="ws-drawer-profile" id="wsMobAccountBtn">
+        <span class="ws-drawer-avatar" id="wsMobAvatar">U</span>
+        <span class="ws-drawer-profile-meta">
+          <strong id="wsMobUserName">—</strong>
+          <small id="wsMobUserEmail">—</small>
+        </span>
+        <svg class="dm-ico dm-ico-sm ws-drawer-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+
+      <div class="ws-drawer-scroll">
+        <div class="ws-drawer-group">
+          <div class="ws-drawer-group-title">工作台</div>
+          <button type="button" class="ws-drawer-item" data-drawer-tab="quadrants">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+            <span>待办总览</span>
+          </button>
+          <button type="button" class="ws-drawer-item" data-drawer-tab="timetable">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 10v11M15 10v11"/></svg>
+            <span>每周课表</span>
+          </button>
+          <button type="button" class="ws-drawer-item" data-drawer-tab="notes">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
+            <span>云端便签</span>
+          </button>
+          <button type="button" class="ws-drawer-item" id="wsMobParcelsBtn" data-drawer-tab="parcels">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>取件盒</span>
+          </button>
+          <button type="button" class="ws-drawer-item" data-drawer-tab="extract">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+            <span>AI 对话提取</span>
+          </button>
+          <button type="button" class="ws-drawer-item" data-drawer-tab="account">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+            <span>个人中心</span>
+          </button>
+        </div>
+
+        <div class="ws-drawer-group">
+          <div class="ws-drawer-group-title">快捷工具</div>
+          <button type="button" class="ws-drawer-item" id="wsMobAiSortBtn">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M7 12h10M11 18h6"/></svg>
+            <span>AI 智能排序</span>
+          </button>
+          <button type="button" class="ws-drawer-item" id="wsMobAiConfigBtn">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.44 1H21a2 2 0 0 1 0 4h-.09c-.65.05-1.18.45-1.51 1z"/></svg>
+            <span>云端 AI 设置</span>
+          </button>
+          <label class="ws-drawer-item ws-drawer-toggle-row" for="wsMobXmasToggle">
+            <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/></svg>
+            <span>圣诞与飘雪</span>
+            <input id="wsMobXmasToggle" type="checkbox" data-xmas-toggle checked class="ws-drawer-switch">
+          </label>
+        </div>
       </div>
-      <label class="ws-check ws-mob-xmas-check">
-        <input id="wsMobXmasToggle" type="checkbox" data-xmas-toggle checked>
-        <span>圣诞装饰与飘雪特效</span>
-      </label>
-      <div class="ws-mob-menu-actions">
-        <button type="button" id="wsMobParcelsBtn" class="btn btn-secondary">取件盒</button>
-        <button type="button" id="wsMobAccountBtn" class="btn btn-secondary">个人中心与云端设置</button>
-        <button type="button" id="wsMobAiSortBtn" class="btn btn-secondary">AI 智能排序</button>
-        <button type="button" id="wsMobAiConfigBtn" class="btn btn-secondary">云端 AI 模型设置</button>
-        <a href="/admin" id="wsMobAdminLink" class="btn btn-secondary hidden">管理后台</a>
-        <a href="/download" class="btn btn-ghost">下载桌面客户端</a>
-        <a href="/?home=1" class="btn btn-ghost">查看官网介绍</a>
-        <button type="button" id="wsMobLogoutBtn" class="btn btn-danger">退出登录</button>
-      </div>
+
+      <footer class="ws-drawer-foot">
+        <a href="/admin" id="wsMobAdminLink" class="ws-drawer-item hidden">
+          <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3z"/></svg>
+          <span>管理后台</span>
+        </a>
+        <a href="/download" class="ws-drawer-item">
+          <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+          <span>下载桌面客户端</span>
+        </a>
+        <a href="/?home=1" class="ws-drawer-item">
+          <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
+          <span>查看官网介绍</span>
+        </a>
+        <button type="button" id="wsMobLogoutBtn" class="ws-drawer-item is-danger">
+          <svg class="dm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+          <span>退出登录</span>
+        </button>
+      </footer>
     </div>
   </dialog>
 
@@ -986,7 +1073,7 @@
 
   <script src="/theme-fx.js?v=3.12"></script>
   <script src="/christmas.js?v=3.12.6"></script>
-  <script src="/parcels.js?v=3.12.7"></script>
-  <script src="/workspace.js?v=3.12.7"></script>
+  <script src="/parcels.js?v=3.12.9"></script>
+  <script src="/workspace.js?v=3.12.9"></script>
 </body>
 </html>

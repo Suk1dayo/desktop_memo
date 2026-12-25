@@ -31,8 +31,8 @@
   };
 
   const TAB_TITLES = {
-    quadrants: '四象限总览',
-    schedule: '日程与 DDL',
+    quadrants: '待办',
+    schedule: '待办',
     timetable: '每周课表',
     notes: '云端便签',
     parcels: '取件盒',
@@ -85,6 +85,7 @@
     hasApiKey: false,
     maskedApiKey: '',
     activeTab: 'quadrants',
+    tasksViewMode: 'quadrants',
     scheduleFilter: 'active',
     searchQuery: '',
     selectedWeek: 1,
@@ -102,6 +103,7 @@
     mergeInFlight: false,
     mergeQueued: false,
     mergePendingNotice: '',
+    mergePendingRevived: {},
     authTab: 'email',
     wxTicket: '',
     wxPollTimer: 0,
@@ -122,7 +124,7 @@
   function nowIsoLocal() {
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
   function formatDateYmd(date) {
@@ -150,22 +152,23 @@
     return val.replace('T', ' ').slice(0, 16);
   }
 
-  function deadlineBadge(iso, completed) {
+  function shortDeadlineBadge(iso, completed) {
     if (!iso) return null;
     const target = parseDeadline(iso);
-    if (!target) return { text: iso, cls: '' };
-    if (completed) return { text: iso, cls: '' };
+    if (!target) return { text: iso.slice(5, 16), cls: '' };
+    const shortDate = iso.length >= 16 ? iso.slice(5, 16) : iso;
+    if (completed) return { text: shortDate, cls: '' };
     const diffMs = target.getTime() - Date.now();
     if (diffMs < 0) {
       const h = Math.max(1, Math.floor(Math.abs(diffMs) / 3600000));
-      return { text: `已超时 ${h < 48 ? h + 'h' : Math.floor(h / 24) + '天'} · ${iso}`, cls: 'overdue' };
+      return { text: `超时 ${h < 48 ? h + 'h' : Math.floor(h / 24) + '天'} · ${shortDate}`, cls: 'overdue' };
     }
     const mins = Math.floor(diffMs / 60000);
-    if (mins < 60) return { text: `剩 ${mins} 分钟 · ${iso}`, cls: 'soon' };
+    if (mins < 60) return { text: `剩 ${mins}m · ${shortDate}`, cls: 'soon' };
     const hours = Math.floor(diffMs / 3600000);
-    if (hours < 48) return { text: `剩 ${hours} 小时 · ${iso}`, cls: 'soon' };
+    if (hours < 48) return { text: `剩 ${hours}h · ${shortDate}`, cls: 'soon' };
     const days = Math.floor(hours / 24);
-    return { text: `剩 ${days} 天 · ${iso}`, cls: '' };
+    return { text: `剩 ${days}天 · ${shortDate}`, cls: '' };
   }
 
   function normalizeData(raw) {
@@ -324,10 +327,11 @@
     }, 3400);
   }
 
-  function pushUndo(label, snapshotData, snapshotDeletedIds) {
+  function pushUndo(label, snapshotData, snapshotDeletedIds, meta = {}) {
     state.undoSnapshot = {
       data: JSON.parse(JSON.stringify(snapshotData)),
       deletedIds: cloneTombstones(snapshotDeletedIds),
+      meta: meta || {},
     };
     $('wsUndoText').textContent = label;
     $('wsUndoBanner').classList.remove('hidden');
@@ -335,7 +339,63 @@
     state.undoTimer = setTimeout(() => {
       $('wsUndoBanner').classList.add('hidden');
       state.undoSnapshot = null;
-    }, 8000);
+    }, 9000);
+  }
+
+  function mergeRevivedMap(base, extra) {
+    const out = { ...(base || {}) };
+    if (!extra || typeof extra !== 'object') return out;
+    Object.keys(extra).forEach((kind) => {
+      const arr = Array.isArray(extra[kind]) ? extra[kind] : [];
+      if (arr.length === 0) return;
+      const set = new Set([...(Array.isArray(out[kind]) ? out[kind] : []), ...arr.filter(Boolean)]);
+      out[kind] = Array.from(set);
+    });
+    return out;
+  }
+
+  function computeUndoRevivedAndBump(snap) {
+    const revived = mergeRevivedMap({}, snap.meta?.revived);
+    const curDel = state.deletedIds || {};
+    const snapDel = snap.deletedIds || {};
+    ['Tasks', 'StickyNotes', 'Courses', 'Parcels'].forEach((kind) => {
+      const extra = Object.keys(curDel[kind] || {}).filter((id) => !(snapDel[kind] && snapDel[kind][id]));
+      if (extra.length > 0) {
+        revived[kind] = Array.from(new Set([...(revived[kind] || []), ...extra]));
+      }
+    });
+
+    const bumpIso = new Date().toISOString();
+    const touchedMap = new Map();
+    if (Array.isArray(snap.meta?.touched)) {
+      snap.meta.touched.forEach(({ kind, ids }) => {
+        if (!kind || !Array.isArray(ids)) return;
+        const set = touchedMap.get(kind) || new Set();
+        ids.forEach((id) => { if (id) set.add(id); });
+        touchedMap.set(kind, set);
+      });
+    }
+
+    const bumpList = (kind, snapList, curList) => {
+      if (!Array.isArray(snapList)) return;
+      const curById = new Map((Array.isArray(curList) ? curList : []).filter((x) => x && x.Id).map((x) => [x.Id, x]));
+      const touched = touchedMap.get(kind) || new Set();
+      const revivedSet = new Set(revived[kind] || []);
+      snapList.forEach((item) => {
+        if (!item || !item.Id) return;
+        const curItem = curById.get(item.Id);
+        const changed = !curItem || JSON.stringify(curItem) !== JSON.stringify(item);
+        if (changed || touched.has(item.Id) || revivedSet.has(item.Id)) {
+          item.UpdatedAtIso = bumpIso;
+        }
+      });
+    };
+
+    bumpList('Tasks', snap.data?.Tasks, state.data?.Tasks);
+    bumpList('StickyNotes', snap.data?.StickyNotes, state.data?.StickyNotes);
+    bumpList('Parcels', snap.data?.Parcels, state.data?.Parcels);
+    bumpList('Courses', snap.data?.Timetable?.Courses, state.data?.Timetable?.Courses);
+    return revived;
   }
 
   /* API 请求 */
@@ -401,12 +461,15 @@
     }
   }
 
-  async function pushMergeToCloud(notice) {
+  async function pushMergeToCloud(notice, revivedIds = null) {
     if (!state.data) return;
     state.data.LastModifiedIso = nowIsoLocal();
     renderAll();
     setSyncBadge('保存中…');
     if (notice) state.mergePendingNotice = notice;
+    if (revivedIds) {
+      state.mergePendingRevived = mergeRevivedMap(state.mergePendingRevived, revivedIds);
+    }
     if (state.mergeInFlight) {
       state.mergeQueued = true;
       return;
@@ -416,13 +479,16 @@
       while (true) {
         state.mergeQueued = false;
         const currentNotice = state.mergePendingNotice;
+        const currentRevived = state.mergePendingRevived;
         state.mergePendingNotice = '';
+        state.mergePendingRevived = {};
         const resp = await apiJson('/api/sync/merge', {
           method: 'POST',
           body: JSON.stringify({
             baseSyncVersion: state.syncVersion,
             data: state.data,
             deletedIds: state.deletedIds,
+            revivedIds: currentRevived,
           }),
         });
         state.syncVersion = Number(resp.syncVersion || state.syncVersion + 1);
@@ -443,36 +509,81 @@
     }
   }
 
-  /* 安全 DOM 构建任务卡片 */
-  function createTaskCard(task, options = {}) {
-    const card = document.createElement('div');
-    card.className = 'ws-task-card' + (task.Completed ? ' is-done' : '');
+  function sortTasksByPriority(list) {
+    return list.slice().sort((a, b) => {
+      const sa = Number(a.AiScore || 0);
+      const sb = Number(b.AiScore || 0);
+      if (sa !== sb) return sb - sa;
+      const da = parseDeadline(a.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
+      const db = parseDeadline(b.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
+      if (da !== db) return da - db;
+      const ca = Date.parse(String(a.CreatedAtIso || '').replace(' ', 'T')) || 0;
+      const cb = Date.parse(String(b.CreatedAtIso || '').replace(' ', 'T')) || 0;
+      return cb - ca;
+    });
+  }
 
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.className = 'ws-task-check';
-    cb.checked = Boolean(task.Completed);
-    cb.setAttribute('aria-label', `标记完成 ${task.Title}`);
-    cb.addEventListener('change', async () => {
-      task.Completed = cb.checked;
-      task.CompletedAtIso = cb.checked ? nowIsoLocal() : '';
-      await pushMergeToCloud(cb.checked ? '已标记完成' : '已恢复为待办');
+  async function completeTaskWithSlash(task, slot, card, localSlash) {
+    if (!state.data || card.dataset.completing === '1') return;
+    if (window.DesktopMemoSlashFx && typeof window.DesktopMemoSlashFx.runSlashDissolve === 'function') {
+      await window.DesktopMemoSlashFx.runSlashDissolve(slot, card, localSlash, {
+        cardClass: 'ws-task-card',
+        compact: true,
+      });
+    }
+    const snapshotData = JSON.parse(JSON.stringify(state.data));
+    const snapshotDeleted = cloneTombstones(state.deletedIds);
+    const hit = state.data.Tasks.find((t) => t.Id === task.Id);
+    if (!hit) {
+      renderAll();
+      return;
+    }
+    const ts = new Date().toISOString();
+    hit.Completed = true;
+    hit.CompletedAtIso = nowIsoLocal();
+    hit.UpdatedAtIso = ts;
+    pushUndo(`已完成「${hit.Title}」`, snapshotData, snapshotDeleted, {
+      touched: [{ kind: 'Tasks', ids: [hit.Id] }],
+    });
+    await pushMergeToCloud('');
+  }
+
+  /* 紧凑质感任务卡（默认标题 + DDL + 轻量图标，点击编辑详情，勾选/划开化雾完成） */
+  function createTaskCard(task, options = {}) {
+    const slot = document.createElement('div');
+    slot.className = 'ws-task-slot';
+
+    const card = document.createElement('div');
+    const qNum = task.Quadrant >= 1 && task.Quadrant <= 4 ? Number(task.Quadrant) : 2;
+    card.className = 'ws-task-card' + (task.Completed ? ' is-done' : '');
+    card.dataset.q = String(qNum);
+
+    const checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    checkBtn.className = 'ws-task-check-btn' + (task.Completed ? ' is-checked' : '');
+    checkBtn.setAttribute('aria-label', task.Completed ? `恢复待办 ${task.Title}` : `完成待办 ${task.Title}`);
+    checkBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+    checkBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      if (task.Completed) {
+        task.Completed = false;
+        task.CompletedAtIso = '';
+        task.UpdatedAtIso = new Date().toISOString();
+        await pushMergeToCloud('已恢复为待办');
+      } else {
+        await completeTaskWithSlash(task, slot, card, null);
+      }
     });
 
     const body = document.createElement('div');
     body.className = 'ws-task-body';
+    body.title = '点击查看或编辑详情';
+    body.addEventListener('click', () => openTaskDialog(task));
 
     const titleEl = document.createElement('div');
     titleEl.className = 'ws-task-title';
     titleEl.textContent = task.Title || '(无标题)';
     body.appendChild(titleEl);
-
-    if (task.Notes) {
-      const notesEl = document.createElement('div');
-      notesEl.className = 'ws-task-notes';
-      notesEl.textContent = task.Notes;
-      body.appendChild(notesEl);
-    }
 
     const meta = document.createElement('div');
     meta.className = 'ws-task-meta';
@@ -480,12 +591,11 @@
     if (options.showQuadrantTag) {
       const qTag = document.createElement('span');
       qTag.className = 'ws-tag';
-      const qNames = { 1: 'Q1 重要且紧急', 2: 'Q2 重要不紧急', 3: 'Q3 紧急不重要', 4: 'Q4 不重要不紧急' };
-      qTag.textContent = qNames[task.Quadrant] || '未分类';
+      qTag.textContent = `Q${qNum}`;
       meta.appendChild(qTag);
     }
 
-    const badge = deadlineBadge(task.DeadlineIso, task.Completed);
+    const badge = shortDeadlineBadge(task.DeadlineIso, task.Completed);
     if (badge) {
       const dlEl = document.createElement('span');
       dlEl.className = 'ws-tag' + (badge.cls ? ` ${badge.cls}` : '');
@@ -493,61 +603,101 @@
       meta.appendChild(dlEl);
     }
 
-    if (task.AiReason) {
-      const aiEl = document.createElement('span');
-      aiEl.className = 'ws-tag ai';
-      aiEl.textContent = task.AiScore ? `AI ${task.AiScore} · ${task.AiReason}` : task.AiReason;
-      meta.appendChild(aiEl);
+    if (Number(task.AiScore || 0) >= 80 && !task.Completed) {
+      const pri = document.createElement('span');
+      pri.className = 'ws-tag ai';
+      pri.title = task.AiReason || 'AI 高优先级推荐';
+      pri.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.1L22 9.2l-5 4.9 1.2 6.9L12 17.7 5.8 21l1.2-6.9-5-4.9 7.1-1.1L12 2z"/></svg><span>优先</span>';
+      meta.appendChild(pri);
+    }
+
+    if (task.Notes && String(task.Notes).trim()) {
+      const noteIco = document.createElement('span');
+      noteIco.className = 'ws-task-meta-ico';
+      noteIco.title = '含备注';
+      noteIco.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+      meta.appendChild(noteIco);
+    }
+
+    if (Array.isArray(task.AttachmentFiles) && task.AttachmentFiles.length > 0) {
+      const attIco = document.createElement('span');
+      attIco.className = 'ws-task-meta-ico';
+      attIco.title = `${task.AttachmentFiles.length} 个附件`;
+      attIco.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>';
+      meta.appendChild(attIco);
     }
 
     if (meta.childNodes.length > 0) body.appendChild(meta);
 
-    if (Array.isArray(task.AttachmentFiles) && task.AttachmentFiles.length > 0) {
-      const strip = document.createElement('div');
-      strip.className = 'ws-thumb-strip';
-      task.AttachmentFiles.forEach((fname) => {
-        const img = document.createElement('img');
-        img.className = 'ws-thumb';
-        img.src = `/api/sync/attachments/${encodeURIComponent(fname)}`;
-        img.alt = fname;
-        img.addEventListener('click', () => {
-          $('imgPreviewFull').src = img.src;
-          $('imgPreviewDialog').showModal();
-        });
-        strip.appendChild(img);
-      });
-      body.appendChild(strip);
-    }
-
     const actions = document.createElement('div');
     actions.className = 'ws-task-actions';
 
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'btn btn-ghost btn-xs';
-    editBtn.textContent = '编辑';
-    editBtn.addEventListener('click', () => openTaskDialog(task));
-
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
-    delBtn.className = 'btn btn-ghost btn-xs';
-    delBtn.textContent = '删除';
-    delBtn.addEventListener('click', async () => {
+    delBtn.className = 'btn btn-ghost btn-xs ws-icon-btn';
+    delBtn.setAttribute('aria-label', `删除 ${task.Title}`);
+    delBtn.title = '删除';
+    delBtn.innerHTML = '<svg class="dm-ico dm-ico-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+    delBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
       const snapshotData = JSON.parse(JSON.stringify(state.data));
       const snapshotDeleted = cloneTombstones(state.deletedIds);
       state.data.Tasks = state.data.Tasks.filter((t) => t.Id !== task.Id);
       markDeleted('Tasks', task.Id);
-      pushUndo(`已删除「${task.Title}」`, snapshotData, snapshotDeleted);
+      pushUndo(`已删除「${task.Title}」`, snapshotData, snapshotDeleted, {
+        revived: { Tasks: [task.Id] },
+      });
       await pushMergeToCloud('');
     });
 
-    actions.appendChild(editBtn);
     actions.appendChild(delBtn);
 
-    card.appendChild(cb);
+    card.appendChild(checkBtn);
     card.appendChild(body);
     card.appendChild(actions);
-    return card;
+    slot.appendChild(card);
+
+    if (!task.Completed && window.DesktopMemoSlashFx && typeof window.DesktopMemoSlashFx.attachTouchSlash === 'function') {
+      window.DesktopMemoSlashFx.attachTouchSlash(slot, card, (localSlash) => {
+        completeTaskWithSlash(task, slot, card, localSlash);
+      });
+    }
+
+    return slot;
+  }
+
+  function updateQuadrantOverflowHint(q) {
+    const listEl = $(`qList${q}`);
+    const hintEl = $(`qMore${q}`);
+    if (!listEl || !hintEl) return;
+    const isDesktop = window.innerWidth > 900;
+    const remaining = listEl.scrollHeight - listEl.clientHeight - listEl.scrollTop;
+    if (!isDesktop || remaining <= 12) {
+      hintEl.classList.add('hidden');
+      return;
+    }
+    const approxHidden = Math.max(1, Math.ceil(remaining / 56));
+    hintEl.textContent = `下方还有 ${approxHidden} 项`;
+    hintEl.classList.remove('hidden');
+  }
+
+  function setTasksViewMode(mode) {
+    const next = mode === 'list' ? 'list' : 'quadrants';
+    state.tasksViewMode = next;
+    const quadGrid = $('wsQuadGrid');
+    const schedPanel = $('wsSchedulePanel');
+    if (quadGrid) quadGrid.classList.toggle('hidden', next !== 'quadrants');
+    if (schedPanel) schedPanel.classList.toggle('hidden', next !== 'list');
+    document.querySelectorAll('[data-tasks-view]').forEach((btn) => {
+      const active = btn.dataset.tasksView === next;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    if (next === 'quadrants') {
+      requestAnimationFrame(() => {
+        for (let q = 1; q <= 4; q++) updateQuadrantOverflowHint(q);
+      });
+    }
   }
 
   /* 渲染各视图 */
@@ -568,42 +718,57 @@
     const strip = $('wsStatsStrip');
     strip.textContent = '';
     [
-      ['未完成待办', String(active.length)],
-      ['已超时 DDL', String(overdue.length)],
-      ['今日课程', String(todayCourses.length)],
-      ['累计已完成', String(done.length)],
-    ].forEach(([label, val]) => {
-      const box = document.createElement('div');
-      box.className = 'ws-stat-pill';
+      ['待办', String(active.length), false, () => setTasksViewMode('quadrants')],
+      ['超时', String(overdue.length), overdue.length > 0, () => {
+        state.scheduleFilter = 'overdue';
+        setTasksViewMode('list');
+        $('scheduleFilterPills')?.querySelectorAll('[data-filter]').forEach((p) => {
+          p.classList.toggle('active', p.dataset.filter === 'overdue');
+        });
+        renderSchedule();
+      }],
+      ['今日课', String(todayCourses.length), false, () => switchTab('timetable')],
+      ['已完成', String(done.length), false, () => {
+        state.scheduleFilter = 'done';
+        setTasksViewMode('list');
+        $('scheduleFilterPills')?.querySelectorAll('[data-filter]').forEach((p) => {
+          p.classList.toggle('active', p.dataset.filter === 'done');
+        });
+        renderSchedule();
+      }],
+    ].forEach(([label, val, isAlert, onClick]) => {
+      const box = document.createElement('button');
+      box.type = 'button';
+      box.className = 'ws-stat-pill' + (isAlert ? ' is-alert' : '');
       const s = document.createElement('small');
       s.textContent = label;
       const b = document.createElement('strong');
       b.textContent = val;
       box.appendChild(s);
       box.appendChild(b);
+      box.addEventListener('click', onClick);
       strip.appendChild(box);
     });
 
     for (let q = 1; q <= 4; q++) {
       const listEl = $(`qList${q}`);
       listEl.textContent = '';
-      const qTasks = active
-        .filter((t) => (q === 2 && (!t.Quadrant || t.Quadrant === 0) ? true : Number(t.Quadrant) === q))
-        .sort((a, b) => {
-          const da = parseDeadline(a.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
-          const db = parseDeadline(b.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
-          return da - db;
-        });
+      const qTasks = sortTasksByPriority(
+        active.filter((t) => (q === 2 && (!t.Quadrant || t.Quadrant === 0) ? true : Number(t.Quadrant) === q))
+      );
       $(`qCount${q}`).textContent = String(qTasks.length);
       if (qTasks.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'ws-empty';
-        empty.textContent = '暂无待办事项';
+        empty.textContent = '暂无待办';
         listEl.appendChild(empty);
       } else {
         qTasks.forEach((t) => listEl.appendChild(createTaskCard(t)));
       }
     }
+    requestAnimationFrame(() => {
+      for (let q = 1; q <= 4; q++) updateQuadrantOverflowHint(q);
+    });
   }
 
   function renderSchedule() {
@@ -625,21 +790,20 @@
         if (!hay.includes(query)) return false;
       }
       return true;
-    }).sort((a, b) => {
-      if (Boolean(a.Completed) !== Boolean(b.Completed)) return a.Completed ? 1 : -1;
-      const da = parseDeadline(a.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
-      const db = parseDeadline(b.DeadlineIso)?.getTime() || Number.MAX_SAFE_INTEGER;
-      return da - db;
     });
 
-    if (filtered.length === 0) {
+    const activePart = sortTasksByPriority(filtered.filter((t) => !t.Completed));
+    const donePart = filtered.filter((t) => t.Completed);
+    const ordered = [...activePart, ...donePart];
+
+    if (ordered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'ws-empty';
       empty.textContent = '当前筛选条件下没有日程。';
       listEl.appendChild(empty);
       return;
     }
-    filtered.forEach((t) => listEl.appendChild(createTaskCard(t, { showQuadrantTag: true })));
+    ordered.forEach((t) => listEl.appendChild(createTaskCard(t, { showQuadrantTag: true })));
   }
 
   function renderTimetable() {
@@ -1210,19 +1374,29 @@
   /* Tab 切换 */
   function switchTab(tab) {
     if (!TAB_TITLES[tab]) return;
+    if (tab === 'schedule') {
+      tab = 'quadrants';
+      setTasksViewMode('list');
+    }
     state.activeTab = tab;
     $('wsPageTitle').textContent = TAB_TITLES[tab];
     document.querySelectorAll('.ws-view').forEach((v) => {
       v.classList.toggle('hidden', v.id !== `tab-${tab}`);
       v.classList.toggle('active', v.id === `tab-${tab}`);
     });
-    document.querySelectorAll('.ws-nav-item, .ws-mob-tab').forEach((btn) => {
-      const isCur = btn.dataset.tab === tab;
+    document.querySelectorAll('.ws-nav-item, .ws-mob-tab, [data-drawer-tab]').forEach((btn) => {
+      const t = btn.dataset.tab || btn.dataset.drawerTab;
+      const isCur = t === tab;
       btn.classList.toggle('active', isCur);
       if (btn.hasAttribute('aria-selected')) {
         btn.setAttribute('aria-selected', isCur ? 'true' : 'false');
       }
     });
+    if (tab === 'quadrants') {
+      requestAnimationFrame(() => {
+        for (let q = 1; q <= 4; q++) updateQuadrantOverflowHint(q);
+      });
+    }
   }
 
   function stopWsWxPoll() {
@@ -1370,6 +1544,9 @@
     $('wsUserName').textContent = user.nickname || user.email;
     $('wsUserEmail').textContent = user.email;
     $('wsAdminLink').classList.toggle('hidden', !user.isAdmin);
+    if ($('wsMobAvatar')) {
+      $('wsMobAvatar').textContent = String(user.nickname || user.email || 'U').trim().charAt(0).toUpperCase() || 'U';
+    }
     if ($('wsMobUserName')) $('wsMobUserName').textContent = user.nickname || user.email;
     if ($('wsMobUserEmail')) $('wsMobUserEmail').textContent = user.email;
     if ($('wsMobAdminLink')) $('wsMobAdminLink').classList.toggle('hidden', !user.isAdmin);
@@ -1381,12 +1558,9 @@
     dismissBootMask();
     $('wsApp').classList.add('hidden');
     closeTopLayer($('wsMobileMenuDialog'));
+    closeTopLayer($('wsAuthDialog'));
     if ($('wsGuestView')) $('wsGuestView').classList.remove('hidden');
-    const authDlg = $('wsAuthDialog');
-    if (authDlg && !authDlg.open) {
-      switchWsAuthTab('email');
-      authDlg.showModal();
-    }
+    switchWsAuthTab('email');
   }
 
   function renderExtractCandidates() {
@@ -1466,6 +1640,50 @@
     document.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+
+    document.querySelectorAll('[data-drawer-tab]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await closeTopLayer($('wsMobileMenuDialog'));
+        switchTab(btn.dataset.drawerTab);
+      });
+    });
+
+    document.querySelectorAll('[data-tasks-view]').forEach((btn) => {
+      btn.addEventListener('click', () => setTasksViewMode(btn.dataset.tasksView));
+    });
+
+    for (let q = 1; q <= 4; q++) {
+      const listEl = $(`qList${q}`);
+      const hintEl = $(`qMore${q}`);
+      if (listEl) {
+        listEl.addEventListener('scroll', () => updateQuadrantOverflowHint(q), { passive: true });
+      }
+      if (hintEl && listEl) {
+        hintEl.addEventListener('click', () => {
+          listEl.scrollBy({ top: Math.max(160, listEl.clientHeight * 0.72), behavior: 'smooth' });
+        });
+      }
+    }
+    window.addEventListener('resize', () => {
+      for (let q = 1; q <= 4; q++) updateQuadrantOverflowHint(q);
+    }, { passive: true });
+
+    if ($('wsQuickAddAiBtn')) {
+      $('wsQuickAddAiBtn').addEventListener('click', () => {
+        const txt = $('wsQuickAddInput')?.value.trim() || '';
+        const dlg = $('wsQuickAiDialog');
+        if (!dlg) return;
+        if ($('wsQuickAiText') && txt) {
+          $('wsQuickAiText').value = txt;
+        }
+        if (!dlg.open) dlg.showModal();
+        if (txt && state.hasApiKey && $('wsQuickAiRunBtn')) {
+          $('wsQuickAiRunBtn').click();
+        } else if (txt && !state.hasApiKey) {
+          showToast('请先配置云端 AI API Key，或直接点「+ 速记」添加', 'err');
+        }
+      });
+    }
 
     document.querySelectorAll('[data-ws-auth-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchWsAuthTab(btn.dataset.wsAuthTab));
@@ -1639,11 +1857,17 @@
 
     $('wsUndoBtn').addEventListener('click', async () => {
       if (!state.undoSnapshot) return;
-      state.data = state.undoSnapshot.data;
-      state.deletedIds = state.undoSnapshot.deletedIds;
+      const snap = state.undoSnapshot;
       state.undoSnapshot = null;
+      if (state.undoTimer) {
+        clearTimeout(state.undoTimer);
+        state.undoTimer = null;
+      }
       $('wsUndoBanner').classList.add('hidden');
-      await pushMergeToCloud('已撤销刚才的删除操作');
+      const revivedIds = computeUndoRevivedAndBump(snap);
+      state.data = snap.data;
+      state.deletedIds = snap.deletedIds;
+      await pushMergeToCloud('已撤销刚才的操作', revivedIds);
     });
 
     /* AI 智能排序 */
@@ -1748,6 +1972,7 @@
         Quadrant: Number($('taskQuadrantInput').value || 2),
         DeadlineIso: fromDatetimeLocal($('taskDeadlineInput').value),
         AttachmentFiles: [...state.pendingAttachments],
+        UpdatedAtIso: new Date().toISOString(),
       };
       if (id) {
         const hit = state.data.Tasks.find((t) => t.Id === id);

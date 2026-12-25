@@ -210,7 +210,8 @@
   }
 }
 
-.ws-parcel-card.is-hidden-for-split {
+.ws-parcel-card.is-hidden-for-split,
+.ws-task-card.is-hidden-for-split {
   visibility: hidden;
 }
 

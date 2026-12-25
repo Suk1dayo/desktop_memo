@@ -345,6 +345,7 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
     const body = await readJsonBody(req, 12 * 1024 * 1024);
     const clientData = body.data && typeof body.data === 'object' ? body.data : {};
     const clientDeleted = body.deletedIds && typeof body.deletedIds === 'object' ? body.deletedIds : {};
+    const incomingRevived = body.revivedIds && typeof body.revivedIds === 'object' ? body.revivedIds : {};
 
     const result = ctx.db.withTransaction((sqlite) => {
       const existing = getOrInitSyncRow(ctx, user.id);
@@ -352,11 +353,20 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
       const serverData = decodedExisting.data;
       const serverDeleted = decodedExisting.deletedIds;
 
+      const stripRevived = (kind, sMap, cMap) => {
+        const merged = mergeTombstones(sMap, cMap);
+        const list = Array.isArray(incomingRevived[kind]) ? incomingRevived[kind] : [];
+        for (const id of list) {
+          if (id) delete merged[id];
+        }
+        return merged;
+      };
+
       const mergedDeleted = {
-        Tasks: mergeTombstones(serverDeleted.Tasks, clientDeleted.Tasks),
-        StickyNotes: mergeTombstones(serverDeleted.StickyNotes, clientDeleted.StickyNotes),
-        Courses: mergeTombstones(serverDeleted.Courses, clientDeleted.Courses),
-        Parcels: mergeTombstones(serverDeleted.Parcels, clientDeleted.Parcels),
+        Tasks: stripRevived('Tasks', serverDeleted.Tasks, clientDeleted.Tasks),
+        StickyNotes: stripRevived('StickyNotes', serverDeleted.StickyNotes, clientDeleted.StickyNotes),
+        Courses: stripRevived('Courses', serverDeleted.Courses, clientDeleted.Courses),
+        Parcels: stripRevived('Parcels', serverDeleted.Parcels, clientDeleted.Parcels),
       };
 
       const mergedData = {
