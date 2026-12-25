@@ -349,6 +349,114 @@ async function handleAiRoute(req, res, ctx, pathname, readJsonBody, sendJson) {
     return true;
   }
 
+  if (pathname === '/api/ai/extract-parcels' && req.method === 'POST') {
+    let body = {};
+    try {
+      body = await readJsonBody(req, 12 * 1024 * 1024);
+    } catch (e) {
+      sendJson(res, 400, { ok: false, error: e.message });
+      return true;
+    }
+
+    const text = String(body.text || '').trim();
+    const imageBase64 = String(body.imageBase64 || '').trim();
+    const mimeType = String(body.mimeType || 'image/jpeg').trim() || 'image/jpeg';
+
+    if (!text && !imageBase64) {
+      sendJson(res, 400, { ok: false, error: '请粘贴取件短信或上传/粘贴取件截图' });
+      return true;
+    }
+
+    const cfg = resolveAiRuntimeConfig(ctx, user.id, body);
+    if (!cfg.apiKey) {
+      sendJson(res, 400, { ok: false, error: '尚未配置 AI API Key，请先在设置中保存 Key' });
+      return true;
+    }
+
+    const systemPrompt = [
+      '你是 DesktopMemo 的快递取件码提取助手。',
+      '请仔细识别用户提供的短信、聊天文字或截图（如菜鸟、丰巢、兔喜、京东、顺丰、微信通知等）中的每一条快递取件信息。',
+      '支持一次提取多条包裹，并仅输出严格的 JSON 对象：',
+      '{',
+      '  "reply": "简要中文说明识别结果",',
+      '  "parcels": [',
+      '    {',
+      '      "code": "取件码（必填，如 3-2-1048 或 682491）",',
+      '      "station": "驿站或快递柜位置（如 北门菜鸟驿站）",',
+      '      "courier": "快递品牌或平台（如 顺丰 / 菜鸟驿站 / 丰巢）",',
+      '      "note": "简短备注（如商品、尾号或楼栋，无则空字符串）"',
+      '    }',
+      '  ]',
+      '}',
+      '要求：忽略广告、链接与无关通知；取件码保留原始连字符与字母数字；只输出 JSON，不要多余前后缀。',
+    ].join('\n');
+
+    const userContent = imageBase64
+      ? [
+          {
+            type: 'text',
+            text: text || '请识别这张图片中的所有快递取件码、驿站位置、快递品牌和备注信息。',
+          },
+          {
+            type: 'image_url',
+            image_url: {
+              url: imageBase64.startsWith('data:')
+                ? imageBase64
+                : `data:${mimeType};base64,${imageBase64}`,
+            },
+          },
+        ]
+      : text;
+
+    try {
+      const result = await callChatCompletion({
+        baseUrl: cfg.baseUrl,
+        apiKey: cfg.apiKey,
+        model: cfg.model,
+        maxTokens: 1600,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent },
+        ],
+      });
+
+      const parsed = extractJsonPayload(result.content);
+      const rawParcels = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.parcels)
+          ? parsed.parcels
+          : [];
+
+      const parcels = rawParcels
+        .filter((p) => p && String(p.code || '').trim())
+        .slice(0, 20)
+        .map((p) => ({
+          code: String(p.code).trim().slice(0, 40),
+          station: String(p.station || '').trim().slice(0, 80) || '待确认驿站',
+          courier: String(p.courier || '').trim().slice(0, 30) || '快递',
+          note: String(p.note || '').trim().slice(0, 80),
+        }));
+
+      const reply =
+        typeof parsed?.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : parcels.length > 0
+            ? `已识别出 ${parcels.length} 个待取包裹。`
+            : '未识别到明确的取件码，请检查文字或截图是否清晰。';
+
+      sendJson(res, 200, {
+        ok: true,
+        model: result.model,
+        latencyMs: result.latencyMs,
+        reply,
+        parcels,
+      });
+    } catch (e) {
+      sendJson(res, e.status || 502, { ok: false, error: e.message });
+    }
+    return true;
+  }
+
   if (pathname === '/api/ai/sort' && req.method === 'POST') {
     let body = {};
     try {

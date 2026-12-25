@@ -1,0 +1,563 @@
+/* 取件盒模块样式（对齐 DesktopMemo 工作台色板与明暗主题） */
+:root {
+  --parcel-kraft: #c59b6d;
+  --parcel-kraft-soft: rgba(197, 155, 109, 0.2);
+  --parcel-mist-rgb: 214, 202, 184;
+  --parcel-mist-core-rgb: 255, 253, 248;
+  --parcel-grain-kraft: rgba(186, 146, 102, 0.85);
+  --parcel-grain-paper: rgba(255, 252, 246, 0.92);
+  --parcel-grain-ink: rgba(66, 56, 46, 0.55);
+  --parcel-slash-core: rgba(255, 255, 255, 0.96);
+  --parcel-slash-edge: rgba(145, 162, 182, 0.65);
+  --parcel-shadow:
+    0 10px 26px -14px rgba(42, 32, 22, 0.2),
+    0 2px 6px -2px rgba(42, 32, 22, 0.08);
+  --parcel-shadow-hover:
+    0 16px 34px -16px rgba(42, 32, 22, 0.26),
+    0 4px 10px -3px rgba(42, 32, 22, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --parcel-kraft: #b88c5e;
+    --parcel-kraft-soft: rgba(184, 140, 94, 0.24);
+    --parcel-mist-rgb: 224, 214, 200;
+    --parcel-mist-core-rgb: 245, 240, 232;
+    --parcel-grain-kraft: rgba(206, 166, 122, 0.78);
+    --parcel-grain-paper: rgba(244, 238, 228, 0.82);
+    --parcel-grain-ink: rgba(180, 170, 158, 0.45);
+    --parcel-slash-core: rgba(255, 255, 255, 0.98);
+    --parcel-slash-edge: rgba(176, 198, 222, 0.72);
+    --parcel-shadow:
+      0 14px 32px -16px rgba(0, 0, 0, 0.62),
+      0 2px 8px -2px rgba(0, 0, 0, 0.36);
+    --parcel-shadow-hover:
+      0 20px 40px -16px rgba(0, 0, 0, 0.74),
+      0 6px 14px -4px rgba(0, 0, 0, 0.46);
+  }
+}
+
+:root[data-theme="dark"] {
+  --parcel-kraft: #b88c5e;
+  --parcel-kraft-soft: rgba(184, 140, 94, 0.24);
+  --parcel-mist-rgb: 224, 214, 200;
+  --parcel-mist-core-rgb: 245, 240, 232;
+  --parcel-grain-kraft: rgba(206, 166, 122, 0.78);
+  --parcel-grain-paper: rgba(244, 238, 228, 0.82);
+  --parcel-grain-ink: rgba(180, 170, 158, 0.45);
+  --parcel-slash-core: rgba(255, 255, 255, 0.98);
+  --parcel-slash-edge: rgba(176, 198, 222, 0.72);
+  --parcel-shadow:
+    0 14px 32px -16px rgba(0, 0, 0, 0.62),
+    0 2px 8px -2px rgba(0, 0, 0, 0.36);
+  --parcel-shadow-hover:
+    0 20px 40px -16px rgba(0, 0, 0, 0.74),
+    0 6px 14px -4px rgba(0, 0, 0, 0.46);
+}
+
+/* 全屏划开冷光与细雾粒子画布 */
+.ws-parcel-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.ws-parcel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.ws-parcel-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ws-parcel-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ws-parcel-hint {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+/* 桌面端仅显示点击取走提示；触屏端显示任意角度划开提示 */
+.ws-parcel-hint-touch {
+  display: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ws-parcel-hint-desktop {
+    display: none;
+  }
+
+  .ws-parcel-hint-touch {
+    display: inline;
+  }
+}
+
+.ws-parcel-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ws-parcel-sound-btn {
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.08s ease-out;
+}
+
+.ws-parcel-sound-btn[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.ws-parcel-sound-btn:active {
+  transform: scale(0.93);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ws-parcel-sound-btn:hover {
+    background: var(--bg-muted);
+    color: var(--text);
+  }
+}
+
+/* 取件卡片网格 */
+.ws-parcel-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 1220px) {
+  .ws-parcel-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .ws-parcel-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+.ws-parcel-slot {
+  position: relative;
+  min-width: 0;
+}
+
+/* 极简拟物快递面单 */
+.ws-parcel-card {
+  position: relative;
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--parcel-kraft);
+  box-shadow: var(--parcel-shadow);
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ws-parcel-card {
+    touch-action: pan-y;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ws-parcel-card:not(.is-splitting):hover {
+    transform: translateY(-2px);
+    box-shadow: var(--parcel-shadow-hover);
+  }
+}
+
+.ws-parcel-card.is-hidden-for-split {
+  visibility: hidden;
+}
+
+.ws-parcel-slip-top {
+  padding: 15px 16px 13px;
+}
+
+.ws-parcel-slip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ws-parcel-station-wrap {
+  min-width: 0;
+}
+
+.ws-parcel-station {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.32;
+}
+
+.ws-parcel-courier {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.ws-parcel-done-btn {
+  flex-shrink: 0;
+  min-block-size: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-muted);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.08s ease-out;
+}
+
+.ws-parcel-done-btn:active {
+  transform: scale(0.93);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ws-parcel-done-btn:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+}
+
+.ws-parcel-code-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ws-parcel-code-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px 2px 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  min-width: 0;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-parcel-code-val {
+  font-size: clamp(2rem, 4.6vw, 2.7rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.ws-parcel-copy-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  min-height: 1.15em;
+}
+
+.ws-parcel-code-btn.is-copied .ws-parcel-copy-hint {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.ws-parcel-barcode {
+  flex-shrink: 0;
+  width: 54px;
+  height: 30px;
+  color: var(--text);
+  opacity: 0.24;
+}
+
+/* 齿孔虚线分割与两侧缺口 */
+.ws-parcel-divider {
+  position: relative;
+  height: 1px;
+  margin: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--border) 0px,
+    var(--border) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+}
+
+.ws-parcel-divider::before,
+.ws-parcel-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.ws-parcel-divider::before {
+  left: -11px;
+}
+
+.ws-parcel-divider::after {
+  right: -8px;
+}
+
+.ws-parcel-slip-bottom {
+  padding: 9px 16px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: color-mix(in srgb, var(--parcel-kraft-soft) 45%, transparent);
+}
+
+.ws-parcel-note {
+  font-size: 0.81rem;
+  color: var(--text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-parcel-tag {
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--parcel-kraft) 82%, var(--text));
+  white-space: nowrap;
+}
+
+/* 精确多边形裂开覆盖层 */
+.ws-parcel-split-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.ws-parcel-split-half {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  will-change: transform, opacity, filter;
+  pointer-events: none;
+}
+
+/* 空状态 */
+.ws-parcel-empty {
+  text-align: center;
+  padding: 46px 20px;
+  border-radius: 16px;
+  border: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--bg-elevated) 65%, transparent);
+}
+
+.ws-parcel-empty p {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+/* 折叠式已取记录 */
+.ws-parcel-history {
+  margin-top: 26px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.ws-parcel-history-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 2px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.ws-parcel-history-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-parcel-history-chevron {
+  transition: transform 0.18s ease;
+}
+
+.ws-parcel-history[open] .ws-parcel-history-chevron {
+  transform: rotate(180deg);
+}
+
+.ws-parcel-history-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-parcel-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.ws-parcel-history-info {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ws-parcel-history-code {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.ws-parcel-history-meta {
+  color: var(--text-muted);
+  font-size: 0.81rem;
+}
+
+.ws-parcel-history-footer {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 录入取件码弹窗（短信 + 截图 + 云端 AI 多件识别） */
+#parcelDialog {
+  width: min(500px, calc(100vw - 24px));
+}
+
+.ws-parcel-parse-msg {
+  margin: 4px 0 0;
+  font-size: 0.81rem;
+  color: var(--ok);
+  min-height: 1.1em;
+}
+
+.ws-parcel-ai-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-parcel-ai-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.ws-parcel-ai-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.ws-parcel-ai-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-parcel-ai-code {
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ws-parcel-ai-meta {
+  font-size: 0.79rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-parcel-card {
+    transition-duration: 0.12s !important;
+  }
+}

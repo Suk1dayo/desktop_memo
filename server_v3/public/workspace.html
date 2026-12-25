@@ -31,10 +31,12 @@
   <title>DesktopMemo · 用户空间与在线工作台</title>
   <meta name="description" content="DesktopMemo 云端用户空间与在线工作台：四象限日程、DDL 倒计时、每周课表、云端便签、AI 截图提取与个人云端设置。">
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="stylesheet" href="/workspace.css?v=3.12.5">
+  <link rel="stylesheet" href="/workspace.css?v=3.12.7">
+  <link rel="stylesheet" href="/parcels.css?v=3.12.7">
   <link rel="stylesheet" href="/christmas.css?v=3.12.6">
 </head>
 <body>
+  <canvas id="wsParcelFxCanvas" class="ws-parcel-fx-canvas" aria-hidden="true"></canvas>
   <div id="wsBootMask" class="ws-boot-mask" role="status" aria-live="polite">
     <div class="ws-boot-card">
       <div class="ws-boot-brand">
@@ -177,6 +179,10 @@
         <button type="button" class="ws-nav-item" data-tab="notes" role="tab" aria-selected="false">
           <svg class="dm-ico ws-nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
           <span>云端便签</span>
+        </button>
+        <button type="button" class="ws-nav-item" data-tab="parcels" role="tab" aria-selected="false">
+          <svg class="dm-ico ws-nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>取件盒</span>
         </button>
         <button type="button" class="ws-nav-item" data-tab="extract" role="tab" aria-selected="false">
           <svg class="dm-ico ws-nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
@@ -338,6 +344,44 @@
             <button type="button" id="wsNewNoteBtn" class="btn btn-primary btn-sm">+ 新建便签</button>
           </div>
           <div id="wsNotesGrid" class="ws-notes-grid"></div>
+        </section>
+
+        <!-- 4.5 取件盒 -->
+        <section id="tab-parcels" class="ws-view hidden">
+          <div class="ws-parcel-toolbar">
+            <div class="ws-parcel-toolbar-left">
+              <span id="wsParcelPendingCount" class="ws-parcel-count-pill">0 件待取</span>
+              <p class="ws-parcel-hint">
+                <span class="ws-parcel-hint-desktop">点击「已取」拆开包裹 · 点击取件码复制</span>
+                <span class="ws-parcel-hint-touch">任意角度划开包裹，或点「已取」</span>
+              </p>
+            </div>
+            <div class="ws-parcel-toolbar-actions">
+              <button type="button" id="wsParcelSoundBtn" class="ws-parcel-sound-btn" aria-pressed="true" aria-label="切换拆箱音效" title="切换拆箱音效">
+                <svg id="wsParcelSoundOn" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                <svg id="wsParcelSoundOff" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
+              </button>
+              <button type="button" id="wsNewParcelBtn" class="btn btn-primary btn-sm">+ 录入取件码</button>
+            </div>
+          </div>
+
+          <ul id="wsParcelGrid" class="ws-parcel-grid" role="list" aria-label="待取快递列表"></ul>
+
+          <div id="wsParcelEmpty" class="ws-parcel-empty hidden">
+            <p>暂无待取包裹，粘贴取件短信或截图即可通过 AI 快速识别。</p>
+            <button type="button" id="wsParcelEmptyAddBtn" class="btn btn-primary btn-sm">+ 录入取件码</button>
+          </div>
+
+          <details id="wsParcelHistoryWrap" class="ws-parcel-history hidden">
+            <summary class="ws-parcel-history-summary">
+              <span id="wsParcelHistoryTitle">已取记录 (0)</span>
+              <svg class="ws-parcel-history-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <ul id="wsParcelHistoryList" class="ws-parcel-history-list" role="list"></ul>
+            <div class="ws-parcel-history-footer">
+              <button type="button" id="wsParcelClearHistoryBtn" class="btn btn-ghost btn-xs">清空已取记录</button>
+            </div>
+          </details>
         </section>
 
         <!-- 5. AI 对话提取 -->
@@ -520,6 +564,10 @@
       <button type="button" class="ws-mob-tab" data-tab="notes">
         <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
         <span>便签</span>
+      </button>
+      <button type="button" class="ws-mob-tab" data-tab="parcels">
+        <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        <span>取件</span>
       </button>
       <button type="button" class="ws-mob-tab" data-tab="extract">
         <svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
@@ -802,6 +850,7 @@
         <span>圣诞装饰与飘雪特效</span>
       </label>
       <div class="ws-mob-menu-actions">
+        <button type="button" id="wsMobParcelsBtn" class="btn btn-secondary">取件盒</button>
         <button type="button" id="wsMobAccountBtn" class="btn btn-secondary">个人中心与云端设置</button>
         <button type="button" id="wsMobAiSortBtn" class="btn btn-secondary">AI 智能排序</button>
         <button type="button" id="wsMobAiConfigBtn" class="btn btn-secondary">云端 AI 模型设置</button>
@@ -873,8 +922,71 @@
     </div>
   </dialog>
 
+  <!-- 录入取件码弹窗（短信自动识别 + 截图粘贴 + 云端 AI 多件提取） -->
+  <dialog id="parcelDialog" closedby="any" aria-labelledby="parcelDialogTitle">
+    <form id="parcelForm" class="ws-dialog-box" novalidate>
+      <header class="ws-dialog-head">
+        <h3 id="parcelDialogTitle">录入取件码</h3>
+        <button type="button" class="btn btn-ghost btn-xs ws-icon-btn" data-close-dialog="parcelDialog" aria-label="关闭"><svg class="dm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </header>
+
+      <div class="ws-field">
+        <label for="parcelSmsInput">粘贴取件短信或文本（支持多件，自动识别）</label>
+        <textarea id="parcelSmsInput" rows="3" placeholder="例如：【菜鸟驿站】您的包裹已到学生活动中心驿站，凭取件码 3-2-1048 领取；或 Ctrl+V 粘贴截图…" autofocus></textarea>
+        <p id="parcelParseMsg" class="ws-parcel-parse-msg" aria-live="polite"></p>
+      </div>
+
+      <div class="ws-extract-upload">
+        <label class="btn btn-secondary btn-sm" for="parcelImgInput">附加取件截图</label>
+        <input type="file" id="parcelImgInput" accept="image/*" class="hidden">
+        <button type="button" id="parcelClearImgBtn" class="btn btn-ghost btn-xs hidden">移除图片</button>
+        <span id="parcelImgMeta" class="ws-muted-sm"></span>
+      </div>
+      <div id="parcelImgPreviewWrap" class="ws-image-preview hidden">
+        <img id="parcelImgPreview" alt="待识别取件截图预览">
+      </div>
+
+      <div class="ws-parcel-ai-bar">
+        <button type="button" id="parcelAiExtractBtn" class="btn btn-secondary btn-sm">
+          <svg class="dm-ico dm-ico-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+          <span class="ws-btn-lbl">AI 智能识别</span>
+        </button>
+        <button type="button" id="parcelAiImportAllBtn" class="btn btn-primary btn-sm hidden">全部加入取件盒</button>
+      </div>
+      <div id="parcelAiReply" class="ws-ai-reply ws-muted-sm hidden"></div>
+      <div id="parcelAiCandidates" class="ws-parcel-ai-list hidden"></div>
+
+      <div class="ws-form-row">
+        <div class="ws-field">
+          <label for="parcelCodeInput">取件码 *</label>
+          <input id="parcelCodeInput" type="text" maxlength="40" placeholder="如 3-2-1048" required>
+        </div>
+        <div class="ws-field">
+          <label for="parcelCourierInput">快递品牌</label>
+          <input id="parcelCourierInput" type="text" maxlength="30" placeholder="如 顺丰 / 菜鸟">
+        </div>
+      </div>
+
+      <div class="ws-field">
+        <label for="parcelStationInput">驿站 / 快递柜位置</label>
+        <input id="parcelStationInput" type="text" maxlength="80" placeholder="如 北门菜鸟驿站">
+      </div>
+
+      <div class="ws-field">
+        <label for="parcelNoteInput">备注（选填）</label>
+        <input id="parcelNoteInput" type="text" maxlength="80" placeholder="如 机械键盘键帽">
+      </div>
+
+      <footer class="ws-dialog-foot">
+        <button type="button" class="btn btn-ghost" data-close-dialog="parcelDialog">取消</button>
+        <button type="submit" class="btn btn-primary">添加取件码</button>
+      </footer>
+    </form>
+  </dialog>
+
   <script src="/theme-fx.js?v=3.12"></script>
   <script src="/christmas.js?v=3.12.6"></script>
-  <script src="/workspace.js?v=3.12.5"></script></script>
+  <script src="/parcels.js?v=3.12.7"></script>
+  <script src="/workspace.js?v=3.12.7"></script>
 </body>
 </html>

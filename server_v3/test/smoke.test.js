@@ -285,6 +285,10 @@ async function runTests() {
             { Id: 't2', Title: '将被删除的任务', Quadrant: 2, CreatedAtIso: '2026-11-28 10:01:00' },
           ],
           StickyNotes: [{ Id: 's1', Title: '桌面便签', Content: '记住交作业' }],
+          Parcels: [
+            { Id: 'p1', Code: '3-2-1048', Station: '学生活动中心驿站', Courier: '菜鸟驿站', Note: '键帽', Completed: false, CreatedAtIso: '2026-11-28 10:02:00', UpdatedAtIso: '2026-11-28 10:02:00' },
+            { Id: 'p2', Code: '998877', Station: '待删丰巢柜', Courier: '丰巢', Note: '', Completed: true, CompletedAtIso: '2026-11-28 10:03:00', CreatedAtIso: '2026-11-28 10:00:00', UpdatedAtIso: '2026-11-28 10:03:00' },
+          ],
           Timetable: {
             SemesterName: '2026秋',
             SectionsPerDay: 7,
@@ -296,19 +300,22 @@ async function runTests() {
     assert.equal(merge1.status, 200);
     assert.equal(merge1.json.syncVersion, 2);
     assert.equal(merge1.json.data.Tasks.length, 2);
+    assert.equal(merge1.json.data.Parcels.length, 2);
 
     const merge2 = await jsonReq(baseUrl, '/api/sync/merge', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: {
         baseSyncVersion: 2,
-        deletedIds: { Tasks: { t2: Date.now() + 5000 } },
-        data: { Tasks: [] },
+        deletedIds: { Tasks: { t2: Date.now() + 5000 }, Parcels: { p2: Date.now() + 5000 } },
+        data: { Tasks: [], Parcels: [] },
       },
     });
     assert.equal(merge2.status, 200);
     assert.equal(merge2.json.data.Tasks.length, 1);
     assert.equal(merge2.json.data.Tasks[0].Id, 't1');
+    assert.equal(merge2.json.data.Parcels.length, 1);
+    assert.equal(merge2.json.data.Parcels[0].Id, 'p1');
 
     const mergeNoop = await jsonReq(baseUrl, '/api/sync/merge', {
       method: 'POST',
@@ -353,7 +360,7 @@ async function runTests() {
     ).get(regRes.json.user.id);
     assert.ok(syncRawRow.data_json.includes(ENVELOPE_MARKER), 'data_json must be encrypted at rest');
     assert.ok(syncRawRow.tombstones_json.includes(ENVELOPE_MARKER), 'tombstones_json must be encrypted at rest');
-    for (const leaked of ['完成实验报告', '记住交作业', '计算机网络', 't2']) {
+    for (const leaked of ['完成实验报告', '记住交作业', '计算机网络', '3-2-1048', '学生活动中心驿站', 't2']) {
       assert.ok(!syncRawRow.data_json.includes(leaked), `Plaintext leak in data_json: ${leaked}`);
       assert.ok(!syncRawRow.tombstones_json.includes(leaked), `Plaintext leak in tombstones_json: ${leaked}`);
     }
@@ -678,15 +685,18 @@ async function runTests() {
     assert.ok(appHtmlText.includes('id="courseColorConfirmBtn"'), '/app must include explicit course color confirm button');
     assert.ok(appHtmlText.includes('data-no-light-dismiss="1"'), '/app course dialog must guard against accidental light-dismiss');
     assert.ok(appHtmlText.includes('id="wsAccXmasToggle"'), '/app must include Christmas & snowfall toggle');
+    assert.ok(appHtmlText.includes('id="tab-parcels"'), '/app must include parcels pickup tab');
+    assert.ok(appHtmlText.includes('id="parcelDialog"'), '/app must include parcel entry & AI dialog');
+    assert.ok(appHtmlText.includes('id="parcelAiExtractBtn"'), '/app must include AI parcel extract button');
 
     const publicDir = path.join(__dirname, '..', 'public');
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'admin.js', 'christmas.js', 'styles.css', 'workspace.css', 'christmas.css']) {
+    for (const fname of ['index.html', 'workspace.html', 'download.html', 'admin.html', 'privacy.html', 'terms.html', 'app.js', 'workspace.js', 'parcels.js', 'admin.js', 'christmas.js', 'styles.css', 'workspace.css', 'parcels.css', 'christmas.css']) {
       const fpath = path.join(publicDir, fname);
       if (fs.existsSync(fpath)) {
         const text = fs.readFileSync(fpath, 'utf8');
         assert.ok(!emojiRe.test(text), `Web asset ${fname} must not contain emojis`);
-        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'app.js' || fname === 'christmas.js') {
+        if (fname.endsWith('.html') || fname === 'workspace.js' || fname === 'parcels.js' || fname === 'app.js' || fname === 'christmas.js') {
           const svgs = text.match(/<svg\b[^>]*>/g) || [];
           for (const tag of svgs) {
             assert.ok(/\bwidth=/.test(tag) && /\bheight=/.test(tag), `SVG in ${fname} must declare intrinsic width and height: ${tag}`);
@@ -710,6 +720,12 @@ async function runTests() {
     const xmasJsRes = await fetch(`${baseUrl}/christmas.js`);
     assert.equal(xmasJsRes.status, 200);
     assert.equal(xmasJsRes.headers.get('cache-control'), 'no-cache', 'christmas.js must disable stale HTTP caching');
+    const parcelsCssRes = await fetch(`${baseUrl}/parcels.css`);
+    assert.equal(parcelsCssRes.status, 200);
+    assert.equal(parcelsCssRes.headers.get('cache-control'), 'no-cache', 'parcels.css must disable stale HTTP caching');
+    const parcelsJsRes = await fetch(`${baseUrl}/parcels.js`);
+    assert.equal(parcelsJsRes.status, 200);
+    assert.equal(parcelsJsRes.headers.get('cache-control'), 'no-cache', 'parcels.js must disable stale HTTP caching');
     const wsJsText = await wsJsRes.text();
     assert.ok(wsJsText.includes('StickyNotes'), 'workspace.js must sync StickyNotes schema');
     assert.ok(!wsJsText.includes('__KEEP_EXISTING_KEY__'), 'workspace.js must use __KEEP_EXISTING__ sentinel');
@@ -738,7 +754,19 @@ async function runTests() {
         const parsed = JSON.parse(body || '{}');
         const sys = parsed.messages?.[0]?.content || '';
         let content = 'OK';
-        if (sys.includes('提取助手')) {
+        if (sys.includes('快递取件码提取助手')) {
+          content = JSON.stringify({
+            reply: '已识别 1 个待取包裹',
+            parcels: [
+              {
+                code: '12-4-2088',
+                station: '西门菜鸟驿站',
+                courier: '菜鸟',
+                note: '蓝牙耳机',
+              },
+            ],
+          });
+        } else if (sys.includes('提取助手')) {
           content = JSON.stringify({
             reply: '已提取 1 条实验作业',
             tasks: [
@@ -796,6 +824,17 @@ async function runTests() {
       assert.equal(extractRes.status, 200);
       assert.equal(extractRes.json.tasks.length, 1);
       assert.equal(extractRes.json.tasks[0].title, '提交编译原理实验二');
+
+      const extractParcelsRes = await jsonReq(baseUrl, '/api/ai/extract-parcels', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${aiToken}` },
+        body: { text: '【菜鸟驿站】您的蓝牙耳机已到西门菜鸟驿站，取件码 12-4-2088。' },
+      });
+      assert.equal(extractParcelsRes.status, 200);
+      assert.equal(extractParcelsRes.json.ok, true);
+      assert.ok(extractParcelsRes.json.parcels.length >= 1);
+      assert.equal(extractParcelsRes.json.parcels[0].code, '12-4-2088');
+      assert.equal(extractParcelsRes.json.parcels[0].station, '西门菜鸟驿站');
 
       const sortRes = await jsonReq(baseUrl, '/api/ai/sort', {
         method: 'POST',

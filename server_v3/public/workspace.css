@@ -2077,11 +2077,11 @@ dialog::backdrop {
     bottom: 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 2px;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
     background: var(--bg-elevated);
     border-top: 1px solid var(--border);
-    padding: 4px max(4px, env(safe-area-inset-right, 0px)) max(0.45rem, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
+    padding: 4px max(3px, env(safe-area-inset-right, 0px)) max(0.45rem, env(safe-area-inset-bottom, 0px)) max(3px, env(safe-area-inset-left, 0px));
   }
 
   .ws-mob-tab {
@@ -2093,12 +2093,13 @@ dialog::backdrop {
     border: 0;
     background: transparent;
     color: var(--text-muted);
-    font-size: 0.7rem;
+    font-size: 0.66rem;
     font-weight: 600;
     min-block-size: 44px;
-    padding: 6px 2px;
+    padding: 6px 1px;
     border-radius: 10px;
     cursor: pointer;
+    white-space: nowrap;
   }
 
   .ws-mob-tab.active {

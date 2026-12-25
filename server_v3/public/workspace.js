@@ -35,18 +35,19 @@
     schedule: '日程与 DDL',
     timetable: '每周课表',
     notes: '云端便签',
+    parcels: '取件盒',
     extract: 'AI 对话提取',
     account: '个人中心与设置',
   };
 
   function emptyTombstones() {
-    return { Tasks: {}, StickyNotes: {}, Courses: {} };
+    return { Tasks: {}, StickyNotes: {}, Courses: {}, Parcels: {} };
   }
 
   function normalizeTombstones(raw) {
     const out = emptyTombstones();
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-    ['Tasks', 'StickyNotes', 'Courses'].forEach((kind) => {
+    ['Tasks', 'StickyNotes', 'Courses', 'Parcels'].forEach((kind) => {
       const bucket = raw[kind];
       if (bucket && typeof bucket === 'object' && !Array.isArray(bucket)) {
         Object.keys(bucket).forEach((id) => {
@@ -177,6 +178,7 @@
       SchemaVersion: Number(base.SchemaVersion || 3),
       Tasks: Array.isArray(base.Tasks) ? base.Tasks : [],
       StickyNotes: stickyNotes,
+      Parcels: Array.isArray(base.Parcels) ? base.Parcels : [],
       Timetable: {
         SemesterName: tt.SemesterName || '当前学期',
         SemesterStartMondayIso: tt.SemesterStartMondayIso || formatDateYmd(getMondayOfDate(new Date())),
@@ -1027,6 +1029,7 @@
     renderSchedule();
     renderTimetable();
     renderNotes();
+    window.DesktopMemoParcels?.render();
     renderAccountView();
   }
 
@@ -1505,6 +1508,12 @@
     if ($('wsSidebarUserBtn')) {
       $('wsSidebarUserBtn').addEventListener('click', () => switchTab('account'));
     }
+    if ($('wsMobParcelsBtn')) {
+      $('wsMobParcelsBtn').addEventListener('click', async () => {
+        await closeTopLayer($('wsMobileMenuDialog'));
+        switchTab('parcels');
+      });
+    }
     if ($('wsMobAccountBtn')) {
       $('wsMobAccountBtn').addEventListener('click', async () => {
         await closeTopLayer($('wsMobileMenuDialog'));
@@ -1618,7 +1627,13 @@
     });
 
     $('wsSyncBtn').addEventListener('click', () => pullAllCloudState(true));
-    $('wsNewTaskBtn').addEventListener('click', () => openTaskDialog(null));
+    $('wsNewTaskBtn').addEventListener('click', () => {
+      if (state.activeTab === 'parcels') {
+        window.DesktopMemoParcels?.openCreateDialog();
+      } else {
+        openTaskDialog(null);
+      }
+    });
     $('wsNewNoteBtn').addEventListener('click', () => openNoteDialog(null));
     $('wsAiConfigBtn').addEventListener('click', () => openAiConfigDialog());
 
@@ -2431,6 +2446,20 @@
     initThemeControls();
     setupDialogs();
     bindEvents();
+    window.DesktopMemoParcels?.init({
+      getState: () => state,
+      apiJson,
+      pushMergeToCloud,
+      pushUndo,
+      showToast,
+      openAiConfigDialog,
+      compressImageToDataUrl,
+      closeTopLayer,
+      uuid,
+      nowIsoLocal,
+      markDeleted,
+      cloneTombstones,
+    });
 
     const params = new URLSearchParams(window.location.search);
     const reqTab = params.get('tab') || (window.location.hash ? window.location.hash.slice(1) : '');

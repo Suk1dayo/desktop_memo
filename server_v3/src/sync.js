@@ -102,6 +102,7 @@ function createEmptyAppData() {
     SchemaVersion: 3,
     Tasks: [],
     StickyNotes: [],
+    Parcels: [],
     Timetable: {
       SemesterName: '',
       SemesterStartMondayIso: '',
@@ -213,11 +214,13 @@ function stableSyncSignature(data, deletedIds) {
     SchemaVersion: Number(d.SchemaVersion || 3),
     Tasks: Array.isArray(d.Tasks) ? d.Tasks : [],
     StickyNotes: Array.isArray(d.StickyNotes) ? d.StickyNotes : [],
+    Parcels: Array.isArray(d.Parcels) ? d.Parcels : [],
     Timetable: canonicalTimetableWithoutVolatile(d.Timetable),
     Deleted: {
       Tasks: del.Tasks && typeof del.Tasks === 'object' ? del.Tasks : {},
       StickyNotes: del.StickyNotes && typeof del.StickyNotes === 'object' ? del.StickyNotes : {},
       Courses: del.Courses && typeof del.Courses === 'object' ? del.Courses : {},
+      Parcels: del.Parcels && typeof del.Parcels === 'object' ? del.Parcels : {},
     },
   });
 }
@@ -353,12 +356,14 @@ async function handleSyncRoute(req, res, ctx, pathname, query, readJsonBody, sen
         Tasks: mergeTombstones(serverDeleted.Tasks, clientDeleted.Tasks),
         StickyNotes: mergeTombstones(serverDeleted.StickyNotes, clientDeleted.StickyNotes),
         Courses: mergeTombstones(serverDeleted.Courses, clientDeleted.Courses),
+        Parcels: mergeTombstones(serverDeleted.Parcels, clientDeleted.Parcels),
       };
 
       const mergedData = {
         SchemaVersion: Math.max(3, Number(clientData.SchemaVersion || serverData.SchemaVersion || 3)),
         Tasks: mergeNamedList(serverData.Tasks, clientData.Tasks, mergedDeleted.Tasks),
         StickyNotes: mergeNamedList(serverData.StickyNotes, clientData.StickyNotes, mergedDeleted.StickyNotes),
+        Parcels: mergeNamedList(serverData.Parcels, clientData.Parcels, mergedDeleted.Parcels),
         Timetable: mergeTimetable(serverData.Timetable, clientData.Timetable, mergedDeleted.Courses),
       };
 
